@@ -1,0 +1,650 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import {
+  getAccountsApi,
+  createAccountApi,
+  updateAccountApi,
+  deleteAccountApi,
+  setupInitialAccountsApi,
+  getTransactionsApi,
+  getCategoriesApi,
+  addIncomeApi,
+  addExpenseApi,
+  transferApi,
+  getLoansApi,
+  createLoanApi,
+  repayLoanApi,
+  getSplitBillsApi,
+  createSplitBillApi,
+  updateSplitPaymentApi,
+  deleteTransactionApi,
+  cleanupDuplicateTransactionsApi,
+  getCommitmentsApi,
+  createCommitmentApi,
+  payCommitmentInstallmentApi,
+  deleteCommitmentApi,
+  getNotificationsApi,
+  markNotificationReadApi,
+  dismissNotificationApi,
+  getAnalyticsApi,
+} from '../services/api';
+
+import { AuthScreen } from '../components/AuthScreen';
+import { Navbar } from '../components/Navbar';
+import { MobileBottomNav } from '../components/MobileBottomNav';
+import { WalletSummary } from '../components/WalletSummary';
+import { TransactionsTable } from '../components/TransactionsTable';
+import { HelpingHandManager } from '../components/HelpingHandManager';
+import { SplitBillManager } from '../components/SplitBillManager';
+import { CommitmentsManager } from '../components/CommitmentsManager';
+import { AnalyticsView } from '../components/AnalyticsView';
+
+import { IncomeModal } from '../components/Modals/IncomeModal';
+import { ExpenseModal } from '../components/Modals/ExpenseModal';
+import { TransferVaultModal } from '../components/Modals/TransferVaultModal';
+import { NewLoanModal } from '../components/Modals/NewLoanModal';
+import { NewSplitBillModal } from '../components/Modals/NewSplitBillModal';
+import { NewCommitmentModal } from '../components/Modals/NewCommitmentModal';
+import { RepayLoanModal } from '../components/Modals/RepayLoanModal';
+import { NotificationsDrawer } from '../components/Modals/NotificationsDrawer';
+import { AuthModal } from '../components/Modals/AuthModal';
+import { AddAccountModal } from '../components/Modals/AddAccountModal';
+import { EditAccountModal } from '../components/Modals/EditAccountModal';
+
+import {
+  Wallet,
+  HandHeart,
+  Split,
+  CalendarClock,
+  BarChart3,
+  Loader2,
+} from 'lucide-react';
+
+export const Dashboard = () => {
+  const { user, isReady } = useAuth();
+
+  // Active Tab: 'overview' | 'loans' | 'split' | 'analytics'
+  const [activeTab, setActiveTab] = useState('overview');
+
+  // Core Data States
+  const [accountsSummary, setAccountsSummary] = useState({});
+  const [accounts, setAccounts] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loans, setLoans] = useState([]);
+  const [loanSummary, setLoanSummary] = useState({});
+  const [splitBills, setSplitBills] = useState([]);
+  const [splitSummary, setSplitSummary] = useState({});
+  const [commitments, setCommitments] = useState([]);
+  const [commitmentsSummary, setCommitmentsSummary] = useState({});
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  // Analytics states
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  const [analyticsData, setAnalyticsData] = useState(null);
+
+  // Filters
+  const [selectedAccountFilter, setSelectedAccountFilter] = useState('all');
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState('all');
+
+  // Modals
+  const [isIncomeOpen, setIsIncomeOpen] = useState(false);
+  const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isNewLoanOpen, setIsNewLoanOpen] = useState(false);
+  const [isNewSplitOpen, setIsNewSplitOpen] = useState(false);
+  const [isNewCommitmentOpen, setIsNewCommitmentOpen] = useState(false);
+  const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(null);
+  const [repayTargetLoan, setRepayTargetLoan] = useState(null);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [authModalState, setAuthModalState] = useState({ isOpen: false, mode: 'login' });
+
+  // Master Data Refresh
+  const loadAllData = useCallback(async () => {
+    if (!user?.id) return;
+
+    try {
+      const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes] = await Promise.all([
+        getAccountsApi(),
+        getCategoriesApi(),
+        getLoansApi(),
+        getSplitBillsApi(),
+        getCommitmentsApi(),
+        getNotificationsApi(),
+        getAnalyticsApi(selectedYear, selectedMonth),
+      ]);
+
+      if (accRes.data.success) {
+        const accs = accRes.data.accounts || [];
+        setAccountsSummary(accRes.data.summary || {});
+        setAccounts(accs);
+      }
+
+      if (catRes.data.success) {
+        setCategories(catRes.data.categories || []);
+      }
+
+      if (loanRes.data.success) {
+        setLoans(loanRes.data.loans || []);
+        setLoanSummary(loanRes.data.summary || {});
+      }
+
+      if (splitRes.data.success) {
+        setSplitBills(splitRes.data.splitBills || []);
+        setSplitSummary(splitRes.data.summary || {});
+      }
+
+      if (commitRes?.data?.success) {
+        setCommitments(commitRes.data.commitments || []);
+        setCommitmentsSummary(commitRes.data.summary || {});
+      }
+
+      if (notifRes.data.success) {
+        setNotifications(notifRes.data.notifications || []);
+        setUnreadNotifications(notifRes.data.unreadCount || 0);
+      }
+
+      if (analyticsRes.data.success) {
+        setAnalyticsData(analyticsRes.data);
+      }
+
+      // Load filtered transactions
+      const params = {};
+      if (selectedAccountFilter !== 'all') {
+        const found = accRes.data.accounts?.find((a) => a.account_type === selectedAccountFilter);
+        if (found) params.account_id = found.id;
+      }
+      const transRes = await getTransactionsApi(params);
+      if (transRes.data.success) {
+        setTransactions(transRes.data.transactions || []);
+      }
+    } catch (err) {
+      console.error('Failed to load dashboard data:', err);
+    }
+  }, [user?.id, selectedYear, selectedMonth, selectedAccountFilter]);
+
+  useEffect(() => {
+    if (user?.id) {
+      loadAllData();
+    }
+  }, [user?.id, loadAllData]);
+
+  // Add individual account
+  const handleAddAccount = async (data) => {
+    try {
+      await createAccountApi(data);
+      setIsAddAccountOpen(false);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to add account');
+    }
+  };
+
+  // Update / Rename bank account
+  const handleUpdateAccount = async (id, data) => {
+    try {
+      await updateAccountApi(id, data);
+      setEditingAccount(null);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to update account');
+    }
+  };
+
+  const handleDeleteAccount = async (id) => {
+    try {
+      await deleteAccountApi(id);
+      setEditingAccount(null);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to delete account');
+    }
+  };
+
+  // Lightweight fast sync for accounts, transactions & analytics
+  const refreshTransactionsAndAccounts = useCallback(async () => {
+    try {
+      const params = {};
+      if (selectedAccountFilter !== 'all') {
+        const found = accounts.find((a) => a.account_type === selectedAccountFilter);
+        if (found) params.account_id = found.id;
+      }
+
+      const [accRes, transRes, analyticsRes] = await Promise.all([
+        getAccountsApi(),
+        getTransactionsApi(params),
+        getAnalyticsApi(selectedYear, selectedMonth),
+      ]);
+
+      if (accRes.data.success) {
+        setAccounts(accRes.data.accounts || []);
+        setAccountsSummary(accRes.data.summary || {});
+      }
+      if (transRes.data.success) {
+        setTransactions(transRes.data.transactions || []);
+      }
+      if (analyticsRes.data.success) {
+        setAnalyticsData(analyticsRes.data);
+      }
+    } catch (e) {
+      console.error('Fast refresh failed:', e);
+    }
+  }, [accounts, selectedAccountFilter, selectedYear, selectedMonth]);
+
+  // Transaction handlers with high-speed targeted refreshes
+  const handleAddIncome = async (data) => {
+    await addIncomeApi(data);
+    await refreshTransactionsAndAccounts();
+  };
+
+  const handleAddExpense = async (data) => {
+    await addExpenseApi(data);
+    await refreshTransactionsAndAccounts();
+  };
+
+  const handleTransfer = async (data) => {
+    await transferApi(data);
+    await refreshTransactionsAndAccounts();
+  };
+
+  // Helping Hand Loans
+  const handleCreateLoan = async (data) => {
+    await createLoanApi(data);
+    await loadAllData();
+  };
+
+  const handleRepayLoan = async (data) => {
+    await repayLoanApi(data);
+    await loadAllData();
+  };
+
+  // Recurring Commitments (RD, LIC, Loan EMIs, SIPs)
+  const handleCreateCommitment = async (data) => {
+    await createCommitmentApi(data);
+    await loadAllData();
+  };
+
+  const handlePayCommitmentInstallment = async (id) => {
+    await payCommitmentInstallmentApi(id);
+    await loadAllData();
+  };
+
+  const handleDeleteCommitment = async (id) => {
+    // Optimistic remove from UI
+    setCommitments((prev) => prev.filter((c) => c.id !== id));
+    await deleteCommitmentApi(id);
+    await loadAllData();
+  };
+
+  // Split Bills
+  const handleCreateSplit = async (data) => {
+    await createSplitBillApi(data);
+    await loadAllData();
+  };
+
+  const handleToggleSplitPayment = async (participantId, isPaid, receivingAccountId, notes) => {
+    await updateSplitPaymentApi({
+      participant_id: participantId,
+      is_paid: isPaid,
+      receiving_account_id: receivingAccountId,
+      notes: notes,
+    });
+    await loadAllData();
+  };
+
+  // High-Speed Optimistic Transaction Delete
+  const handleDeleteTransaction = async (id) => {
+    const prevTransactions = [...transactions];
+    const prevAccounts = [...accounts];
+    const target = transactions.find((t) => t.id === id);
+
+    // 1. Instant Optimistic UI Update (<10ms)
+    setTransactions((prev) => prev.filter((t) => t.id !== id));
+
+    if (target) {
+      const amt = parseFloat(target.amount || 0);
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === target.account_id) {
+            let newBal = parseFloat(acc.balance || 0);
+            if (target.type === 'expense') newBal += amt;
+            else if (target.type === 'income') newBal -= amt;
+            else if (target.type === 'transfer') newBal += amt;
+            return { ...acc, balance: newBal };
+          }
+          if (target.type === 'transfer' && acc.id === target.destination_account_id) {
+            return { ...acc, balance: parseFloat(acc.balance || 0) - amt };
+          }
+          return acc;
+        })
+      );
+    }
+
+    // 2. Perform backend delete
+    try {
+      await deleteTransactionApi(id);
+      // 3. Fast targeted sync in background without blocking UI
+      await refreshTransactionsAndAccounts();
+    } catch (e) {
+      console.error('Failed to delete transaction:', e);
+      // Revert optimistic updates on error
+      setTransactions(prevTransactions);
+      setAccounts(prevAccounts);
+    }
+  };
+
+  const handleCleanDuplicates = async () => {
+    try {
+      const res = await cleanupDuplicateTransactionsApi();
+      await loadAllData();
+      alert(res.data?.message || 'Duplicates cleaned successfully!');
+    } catch (e) {
+      console.error('Failed to clean duplicates:', e);
+      alert('Failed to clean duplicates: ' + (e.response?.data?.error || e.message));
+    }
+  };
+
+  // Notifications
+  const handleMarkNotifRead = async (id) => {
+    await markNotificationReadApi(id);
+    await loadAllData();
+  };
+
+  const handleDismissNotif = async (id) => {
+    await dismissNotificationApi(id);
+    await loadAllData();
+  };
+
+  // If initial auth is still initializing, show a clean spinner
+  if (!isReady) {
+    return (
+      <div className="min-h-screen bg-[#090b14] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
+      </div>
+    );
+  }
+
+  // FIRST LOGIN / REGISTER SCREEN (Shown when no user is signed in)
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  // ONCE LOGGED IN, RENDER DASHBOARD
+  return (
+    <div className="min-h-screen bg-[#090b14] text-slate-100 flex flex-col antialiased">
+      {/* Top Navbar */}
+      <Navbar
+        onOpenIncome={() => setIsIncomeOpen(true)}
+        onOpenExpense={() => setIsExpenseOpen(true)}
+        onOpenTransfer={() => setIsTransferOpen(true)}
+        onOpenLoan={() => setIsNewLoanOpen(true)}
+        onOpenSplit={() => setIsNewSplitOpen(true)}
+        onOpenCommitment={() => setIsNewCommitmentOpen(true)}
+        onOpenAddAccount={() => setIsAddAccountOpen(true)}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+        onOpenAuth={(mode) => setAuthModalState({ isOpen: true, mode })}
+        unreadCount={unreadNotifications}
+      />
+
+      {/* Main Content (with pb-28 for mobile bottom navigation clearance) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-28 lg:pb-8">
+        
+        {/* Welcome & Desktop Tab Selector */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+              <span>Hi, {user.full_name || user.username}!</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            </h1>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Realtime Workspace for <strong className="text-indigo-400">@{user.username}</strong> • PIN Protected
+            </p>
+          </div>
+
+          {/* Desktop Navigation Tabs */}
+          <div className="hidden lg:flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#141829] border border-white/10">
+            <button
+              onClick={() => setActiveTab('overview')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'overview'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Wallet className="w-4 h-4" />
+              <span>Overview & Ledger</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('loans')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'loans'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <HandHeart className="w-4 h-4 text-indigo-400" />
+              <span>Helping Hand ({loans.filter((l) => l.status !== 'settled').length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('split')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'split'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Split className="w-4 h-4 text-amber-400" />
+              <span>Split Parties ({splitBills.filter((b) => b.status !== 'settled').length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('commitments')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'commitments'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <CalendarClock className="w-4 h-4 text-orange-400" />
+              <span>RD & EMIs {commitmentsSummary.pendingDueCount > 0 ? `(${commitmentsSummary.pendingDueCount} Due)` : `(${commitments.length})`}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('analytics')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'analytics'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 text-emerald-400" />
+              <span>Monthly & Yearly Analytics</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Hero Wallet Summary with Bank Accounts List & Rename actions */}
+        <WalletSummary
+          summary={accountsSummary}
+          accounts={accounts}
+          loanSummary={loanSummary}
+          splitSummary={splitSummary}
+          selectedAccountFilter={selectedAccountFilter}
+          onSelectAccountFilter={(type) => setSelectedAccountFilter(type)}
+          onOpenTransfer={() => setIsTransferOpen(true)}
+          onOpenAddAccount={() => setIsAddAccountOpen(true)}
+          onEditAccount={(acc) => setEditingAccount(acc)}
+        />
+
+        {/* Tab 1: Overview & Ledger */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            <TransactionsTable
+              transactions={transactions}
+              accounts={accounts}
+              selectedFilter={transactionTypeFilter}
+              onSelectFilter={setTransactionTypeFilter}
+              onDeleteTransaction={handleDeleteTransaction}
+            />
+          </div>
+        )}
+
+        {/* Tab 2: Helping Hand (Loans to friends & get-back alerts) */}
+        {activeTab === 'loans' && (
+          <HelpingHandManager
+            loans={loans}
+            summary={loanSummary}
+            onOpenNewLoan={() => setIsNewLoanOpen(true)}
+            onOpenRepayLoan={(loan) => setRepayTargetLoan(loan)}
+          />
+        )}
+
+        {/* Tab 3: Split Bills (Parties paid for) */}
+        {activeTab === 'split' && (
+          <SplitBillManager
+            splitBills={splitBills}
+            summary={splitSummary}
+            onOpenNewSplit={() => setIsNewSplitOpen(true)}
+            onTogglePayment={handleToggleSplitPayment}
+          />
+        )}
+
+        {/* Tab 4: Recurring Commitments (RD, LIC, Loan EMIs) */}
+        {activeTab === 'commitments' && (
+          <CommitmentsManager
+            commitments={commitments}
+            summary={commitmentsSummary}
+            accounts={accounts}
+            onOpenNewCommitment={() => setIsNewCommitmentOpen(true)}
+            onPayInstallment={handlePayCommitmentInstallment}
+            onDeleteCommitment={handleDeleteCommitment}
+          />
+        )}
+
+        {/* Tab 5: Monthly & Yearly Deep-Dive Analytics */}
+        {activeTab === 'analytics' && (
+          <AnalyticsView
+            analyticsData={analyticsData}
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            onChangeYear={setSelectedYear}
+            onChangeMonth={setSelectedMonth}
+          />
+        )}
+
+      </main>
+
+      {/* Mobile Sticky Bottom Navigation with central floating action button */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        loanCount={loans.filter((l) => l.status !== 'settled').length}
+        splitCount={splitBills.filter((b) => b.status !== 'settled').length}
+        commitmentsCount={commitmentsSummary?.pendingDueCount || 0}
+        onOpenIncome={() => setIsIncomeOpen(true)}
+        onOpenExpense={() => setIsExpenseOpen(true)}
+        onOpenTransfer={() => setIsTransferOpen(true)}
+        onOpenLoan={() => setIsNewLoanOpen(true)}
+        onOpenSplit={() => setIsNewSplitOpen(true)}
+        onOpenCommitment={() => setIsNewCommitmentOpen(true)}
+        onOpenAddAccount={() => setIsAddAccountOpen(true)}
+      />
+
+      {/* Modals & Slide-out Panels */}
+      <IncomeModal
+        isOpen={isIncomeOpen}
+        onClose={() => setIsIncomeOpen(false)}
+        onAdd={handleAddIncome}
+        onOpenAddAccount={() => setIsAddAccountOpen(true)}
+        accounts={accounts}
+        categories={categories}
+      />
+
+      <ExpenseModal
+        isOpen={isExpenseOpen}
+        onClose={() => setIsExpenseOpen(false)}
+        onAdd={handleAddExpense}
+        onOpenAddAccount={() => setIsAddAccountOpen(true)}
+        accounts={accounts}
+        categories={categories}
+      />
+
+      {/* Versatile Transfer Modal between any two accounts */}
+      <TransferVaultModal
+        isOpen={isTransferOpen}
+        onClose={() => setIsTransferOpen(false)}
+        onTransfer={handleTransfer}
+        accounts={accounts}
+      />
+
+      <NewLoanModal
+        isOpen={isNewLoanOpen}
+        onClose={() => setIsNewLoanOpen(false)}
+        onAdd={handleCreateLoan}
+        accounts={accounts}
+      />
+
+      <NewSplitBillModal
+        isOpen={isNewSplitOpen}
+        onClose={() => setIsNewSplitOpen(false)}
+        onAdd={handleCreateSplit}
+        accounts={accounts}
+      />
+
+      <NewCommitmentModal
+        isOpen={isNewCommitmentOpen}
+        onClose={() => setIsNewCommitmentOpen(false)}
+        onAdd={handleCreateCommitment}
+        accounts={accounts}
+      />
+
+      <RepayLoanModal
+        isOpen={!!repayTargetLoan}
+        onClose={() => setRepayTargetLoan(null)}
+        onRepay={handleRepayLoan}
+        loan={repayTargetLoan}
+        accounts={accounts}
+      />
+
+      <NotificationsDrawer
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={notifications}
+        onMarkRead={handleMarkNotifRead}
+        onDismiss={handleDismissNotif}
+      />
+
+      {/* Edit / Rename Bank Account Modal */}
+      <EditAccountModal
+        isOpen={!!editingAccount}
+        onClose={() => setEditingAccount(null)}
+        onUpdate={handleUpdateAccount}
+        onDelete={handleDeleteAccount}
+        account={editingAccount}
+      />
+
+      <AddAccountModal
+        isOpen={isAddAccountOpen}
+        onClose={() => setIsAddAccountOpen(false)}
+        onAdd={handleAddAccount}
+        defaultCurrency={user?.currency || '₹'}
+      />
+
+      <AuthModal
+        isOpen={authModalState.isOpen}
+        onClose={() => setAuthModalState({ isOpen: false, mode: 'login' })}
+        initialMode={authModalState.mode}
+      />
+
+      {/* Modern Desktop Footer */}
+      <footer className="border-t border-white/10 py-5 text-center text-[11px] text-slate-500 bg-[#090b14] hidden lg:block">
+        <p>EXPENSE MAX • Multi-User Wealth, Emergency Vault & Party Split Ledger</p>
+      </footer>
+    </div>
+  );
+};
