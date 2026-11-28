@@ -57,6 +57,8 @@ export const repayLoanApi = (data) => api.post('/loans/repay', data);
 export const getSplitBillsApi = () => api.get('/split');
 export const createSplitBillApi = (data) => api.post('/split', data);
 export const updateSplitPaymentApi = (data) => api.post('/split/pay', data);
+export const payMyShareApi = (data) => api.post('/split/pay-my-share', data);
+export const settleFriendBalanceApi = (data) => api.post('/split/settle-friend', data);
 
 // Recurring Commitments & EMIs (RD, LIC, Loans, SIPs)
 export const getCommitmentsApi = () => api.get('/commitments');

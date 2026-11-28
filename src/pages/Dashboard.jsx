@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   getAccountsApi,
@@ -17,6 +17,8 @@ import {
   getSplitBillsApi,
   createSplitBillApi,
   updateSplitPaymentApi,
+  payMyShareApi,
+  settleFriendBalanceApi,
   deleteTransactionApi,
   cleanupDuplicateTransactionsApi,
   getCommitmentsApi,
@@ -101,6 +103,27 @@ export const Dashboard = () => {
   const [repayTargetLoan, setRepayTargetLoan] = useState(null);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [authModalState, setAuthModalState] = useState({ isOpen: false, mode: 'login' });
+
+  // Existing friends list for GPay-style autocomplete and 1-tap select
+  const existingFriends = useMemo(() => {
+    const set = new Set();
+    (splitSummary.friendBalances || []).forEach((f) => {
+      if (f.friendName && f.friendName.toLowerCase() !== 'you') {
+        set.add(f.friendName.trim());
+      }
+    });
+    (splitBills || []).forEach((b) => {
+      if (b.payer_type === 'friend' && b.paid_by_name && b.paid_by_name.toLowerCase() !== 'you') {
+        set.add(b.paid_by_name.trim());
+      }
+      (b.participants || []).forEach((p) => {
+        if (p.participant_name && p.participant_name.toLowerCase() !== 'you') {
+          set.add(p.participant_name.trim());
+        }
+      });
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [splitSummary.friendBalances, splitBills]);
 
   // Master Data Refresh
   const loadAllData = useCallback(async () => {
@@ -295,6 +318,16 @@ export const Dashboard = () => {
     await loadAllData();
   };
 
+  const handlePayMyShare = async (data) => {
+    await payMyShareApi(data);
+    await loadAllData();
+  };
+
+  const handleSettleFriend = async (data) => {
+    await settleFriendBalanceApi(data);
+    await loadAllData();
+  };
+
   // High-Speed Optimistic Transaction Delete
   const handleDeleteTransaction = async (id) => {
     const prevTransactions = [...transactions];
@@ -391,7 +424,7 @@ export const Dashboard = () => {
 
       {/* Main Content (with pb-28 for mobile bottom navigation clearance) */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-28 lg:pb-8">
-        
+
         {/* Welcome & Desktop Tab Selector */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -408,11 +441,10 @@ export const Dashboard = () => {
           <div className="hidden lg:flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#141829] border border-white/10">
             <button
               onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'overview'
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'overview'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <Wallet className="w-4 h-4" />
               <span>Overview & Ledger</span>
@@ -420,11 +452,10 @@ export const Dashboard = () => {
 
             <button
               onClick={() => setActiveTab('loans')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'loans'
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'loans'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <HandHeart className="w-4 h-4 text-indigo-400" />
               <span>Helping Hand ({loans.filter((l) => l.status !== 'settled').length})</span>
@@ -432,11 +463,10 @@ export const Dashboard = () => {
 
             <button
               onClick={() => setActiveTab('split')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'split'
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'split'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <Split className="w-4 h-4 text-amber-400" />
               <span>Split Parties ({splitBills.filter((b) => b.status !== 'settled').length})</span>
@@ -444,11 +474,10 @@ export const Dashboard = () => {
 
             <button
               onClick={() => setActiveTab('commitments')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'commitments'
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'commitments'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <CalendarClock className="w-4 h-4 text-orange-400" />
               <span>RD & EMIs {commitmentsSummary.pendingDueCount > 0 ? `(${commitmentsSummary.pendingDueCount} Due)` : `(${commitments.length})`}</span>
@@ -456,11 +485,10 @@ export const Dashboard = () => {
 
             <button
               onClick={() => setActiveTab('analytics')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'analytics'
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'analytics'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
-              }`}
+                }`}
             >
               <BarChart3 className="w-4 h-4 text-emerald-400" />
               <span>Monthly & Yearly Analytics</span>
@@ -509,8 +537,11 @@ export const Dashboard = () => {
           <SplitBillManager
             splitBills={splitBills}
             summary={splitSummary}
+            accounts={accounts}
             onOpenNewSplit={() => setIsNewSplitOpen(true)}
             onTogglePayment={handleToggleSplitPayment}
+            onPayMyShare={handlePayMyShare}
+            onSettleFriend={handleSettleFriend}
           />
         )}
 
@@ -594,6 +625,7 @@ export const Dashboard = () => {
         onClose={() => setIsNewSplitOpen(false)}
         onAdd={handleCreateSplit}
         accounts={accounts}
+        existingFriends={existingFriends}
       />
 
       <NewCommitmentModal
