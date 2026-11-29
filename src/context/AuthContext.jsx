@@ -40,7 +40,6 @@ export const AuthProvider = ({ children }) => {
         }
       }
       setIsReady(true);
-      fetchUsers();
     };
 
     initAuth();

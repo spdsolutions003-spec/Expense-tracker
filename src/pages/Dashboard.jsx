@@ -19,6 +19,9 @@ import {
   updateSplitPaymentApi,
   payMyShareApi,
   settleFriendBalanceApi,
+  updateSplitBillApi,
+  deleteSplitBillApi,
+  updateTransactionApi,
   deleteTransactionApi,
   cleanupDuplicateTransactionsApi,
   getCommitmentsApi,
@@ -85,6 +88,7 @@ export const Dashboard = () => {
   // Analytics states
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [analyticsData, setAnalyticsData] = useState(null);
 
   // Filters
@@ -96,6 +100,7 @@ export const Dashboard = () => {
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [isNewLoanOpen, setIsNewLoanOpen] = useState(false);
+  const [loanDirection, setLoanDirection] = useState('lent');
   const [isNewSplitOpen, setIsNewSplitOpen] = useState(false);
   const [isNewCommitmentOpen, setIsNewCommitmentOpen] = useState(false);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
@@ -125,25 +130,31 @@ export const Dashboard = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [splitSummary.friendBalances, splitBills]);
 
-  // Master Data Refresh
+  // Master Data Refresh (High-Speed Parallel Fan-Out)
   const loadAllData = useCallback(async () => {
     if (!user?.id) return;
 
     try {
-      const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes] = await Promise.all([
+      const params = {};
+      if (selectedAccountFilter !== 'all') {
+        const found = accounts.find((a) => a.account_type === selectedAccountFilter);
+        if (found) params.account_id = found.id;
+      }
+
+      const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes, transRes] = await Promise.all([
         getAccountsApi(),
         getCategoriesApi(),
         getLoansApi(),
         getSplitBillsApi(),
         getCommitmentsApi(),
         getNotificationsApi(),
-        getAnalyticsApi(selectedYear, selectedMonth),
+        getAnalyticsApi(selectedYear, selectedMonth, selectedDate),
+        getTransactionsApi(params),
       ]);
 
       if (accRes.data.success) {
-        const accs = accRes.data.accounts || [];
         setAccountsSummary(accRes.data.summary || {});
-        setAccounts(accs);
+        setAccounts(accRes.data.accounts || []);
       }
 
       if (catRes.data.success) {
@@ -174,26 +185,60 @@ export const Dashboard = () => {
         setAnalyticsData(analyticsRes.data);
       }
 
-      // Load filtered transactions
-      const params = {};
-      if (selectedAccountFilter !== 'all') {
-        const found = accRes.data.accounts?.find((a) => a.account_type === selectedAccountFilter);
-        if (found) params.account_id = found.id;
-      }
-      const transRes = await getTransactionsApi(params);
       if (transRes.data.success) {
         setTransactions(transRes.data.transactions || []);
       }
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     }
-  }, [user?.id, selectedYear, selectedMonth, selectedAccountFilter]);
+  }, [user?.id]);
 
+  // Initial mount load
   useEffect(() => {
     if (user?.id) {
       loadAllData();
     }
   }, [user?.id, loadAllData]);
+
+  // Fast Targeted Refresh for Date / Analytics Changes (Sub-150ms)
+  useEffect(() => {
+    if (!user?.id) return;
+    let isCancelled = false;
+    getAnalyticsApi(selectedYear, selectedMonth, selectedDate)
+      .then((res) => {
+        if (!isCancelled && res.data.success) {
+          setAnalyticsData(res.data);
+        }
+      })
+      .catch((e) => console.error('Fast analytics refresh error:', e));
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user?.id, selectedYear, selectedMonth, selectedDate]);
+
+  // Fast Targeted Refresh for Account Filter Changes
+  useEffect(() => {
+    if (!user?.id) return;
+    let isCancelled = false;
+    const params = {};
+    if (selectedAccountFilter !== 'all') {
+      const found = accounts.find((a) => a.account_type === selectedAccountFilter);
+      if (found) params.account_id = found.id;
+    }
+
+    getTransactionsApi(params)
+      .then((res) => {
+        if (!isCancelled && res.data.success) {
+          setTransactions(res.data.transactions || []);
+        }
+      })
+      .catch((e) => console.error('Fast transactions refresh error:', e));
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user?.id, selectedAccountFilter, accounts]);
 
   // Add individual account
   const handleAddAccount = async (data) => {
@@ -326,6 +371,33 @@ export const Dashboard = () => {
   const handleSettleFriend = async (data) => {
     await settleFriendBalanceApi(data);
     await loadAllData();
+  };
+
+  const handleDeleteSplitBill = async (id) => {
+    try {
+      await deleteSplitBillApi(id);
+      await loadAllData();
+    } catch (e) {
+      console.error('Failed to delete split bill:', e);
+    }
+  };
+
+  const handleUpdateSplitBill = async (id, data) => {
+    try {
+      await updateSplitBillApi(id, data);
+      await loadAllData();
+    } catch (e) {
+      console.error('Failed to update split bill:', e);
+    }
+  };
+
+  const handleUpdateTransaction = async (id, data) => {
+    try {
+      await updateTransactionApi(id, data);
+      await loadAllData();
+    } catch (e) {
+      console.error('Failed to update transaction:', e);
+    }
   };
 
   // High-Speed Optimistic Transaction Delete
@@ -515,8 +587,10 @@ export const Dashboard = () => {
             <TransactionsTable
               transactions={transactions}
               accounts={accounts}
+              categories={categories}
               selectedFilter={transactionTypeFilter}
               onSelectFilter={setTransactionTypeFilter}
+              onUpdateTransaction={handleUpdateTransaction}
               onDeleteTransaction={handleDeleteTransaction}
             />
           </div>
@@ -527,7 +601,10 @@ export const Dashboard = () => {
           <HelpingHandManager
             loans={loans}
             summary={loanSummary}
-            onOpenNewLoan={() => setIsNewLoanOpen(true)}
+            onOpenNewLoan={(dir) => {
+              setLoanDirection(dir || 'lent');
+              setIsNewLoanOpen(true);
+            }}
             onOpenRepayLoan={(loan) => setRepayTargetLoan(loan)}
           />
         )}
@@ -542,6 +619,8 @@ export const Dashboard = () => {
             onTogglePayment={handleToggleSplitPayment}
             onPayMyShare={handlePayMyShare}
             onSettleFriend={handleSettleFriend}
+            onUpdateSplitBill={handleUpdateSplitBill}
+            onDeleteSplitBill={handleDeleteSplitBill}
           />
         )}
 
@@ -563,8 +642,10 @@ export const Dashboard = () => {
             analyticsData={analyticsData}
             selectedYear={selectedYear}
             selectedMonth={selectedMonth}
+            selectedDate={selectedDate}
             onChangeYear={setSelectedYear}
             onChangeMonth={setSelectedMonth}
+            onChangeDate={setSelectedDate}
           />
         )}
 
@@ -618,6 +699,7 @@ export const Dashboard = () => {
         onClose={() => setIsNewLoanOpen(false)}
         onAdd={handleCreateLoan}
         accounts={accounts}
+        initialDirection={loanDirection}
       />
 
       <NewSplitBillModal

@@ -45,6 +45,7 @@ export const getTransactionsApi = (params) => api.get('/transactions', { params 
 export const addIncomeApi = (data) => api.post('/transactions/income', data);
 export const addExpenseApi = (data) => api.post('/transactions/expense', data);
 export const transferApi = (data) => api.post('/transactions/transfer', data);
+export const updateTransactionApi = (id, data) => api.put(`/transactions/${id}`, data);
 export const deleteTransactionApi = (id) => api.delete(`/transactions/${id}`);
 export const cleanupDuplicateTransactionsApi = () => api.post('/transactions/cleanup-duplicates');
 
@@ -59,6 +60,8 @@ export const createSplitBillApi = (data) => api.post('/split', data);
 export const updateSplitPaymentApi = (data) => api.post('/split/pay', data);
 export const payMyShareApi = (data) => api.post('/split/pay-my-share', data);
 export const settleFriendBalanceApi = (data) => api.post('/split/settle-friend', data);
+export const updateSplitBillApi = (id, data) => api.put(`/split/${id}`, data);
+export const deleteSplitBillApi = (id) => api.delete(`/split/${id}`);
 
 // Recurring Commitments & EMIs (RD, LIC, Loans, SIPs)
 export const getCommitmentsApi = () => api.get('/commitments');
@@ -72,7 +75,7 @@ export const markNotificationReadApi = (id) => api.put(`/notifications/${id}/rea
 export const dismissNotificationApi = (id) => api.put(`/notifications/${id}/dismiss`);
 
 // Analytics
-export const getAnalyticsApi = (year, month) =>
-  api.get('/analytics', { params: { year, month } });
+export const getAnalyticsApi = (year, month, date) =>
+  api.get('/analytics', { params: { year, month, date } });
 
 export default api;

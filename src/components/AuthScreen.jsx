@@ -80,35 +80,6 @@ export const AuthScreen = () => {
           </p>
         </div>
 
-        {/* Quick User Selection Chips (if any users exist) */}
-        {allUsers && allUsers.length > 0 && mode === 'login' && (
-          <div className="mt-3.5">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Select Your Profile:
-            </p>
-            <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-              {allUsers.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setUsername(u.username);
-                    setPin('');
-                    setError(null);
-                  }}
-                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-xl border transition-all ${
-                    username.toLowerCase() === u.username.toLowerCase()
-                      ? 'border-indigo-500 bg-indigo-500/25 text-white font-bold shadow-sm shadow-indigo-500/20'
-                      : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  @{u.username}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="space-y-3.5 mt-4" autoComplete="off">
           {mode === 'register' && (
             <div>

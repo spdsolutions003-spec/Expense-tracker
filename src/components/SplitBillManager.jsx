@@ -13,10 +13,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Sparkles,
+  Trash2,
+  Edit3,
 } from 'lucide-react';
 import ConfirmModal from './Modals/ConfirmModal';
 import { PayMyShareModal } from './Modals/PayMyShareModal';
 import { SettleFriendModal } from './Modals/SettleFriendModal';
+import { EditSplitModal } from './Modals/EditSplitModal';
 
 export const SplitBillManager = ({
   splitBills = [],
@@ -26,11 +29,16 @@ export const SplitBillManager = ({
   onTogglePayment,
   onPayMyShare,
   onSettleFriend,
+  onUpdateSplitBill,
+  onDeleteSplitBill,
 }) => {
   const currency = '₹';
   const [filter, setFilter] = useState('all'); // 'all' | 'i_paid' | 'friend_paid' | 'active' | 'settled'
   const [settlingId, setSettlingId] = useState(null);
   const [unpaidTarget, setUnpaidTarget] = useState(null);
+  const [deleteBillTarget, setDeleteBillTarget] = useState(null);
+  const [editBillTarget, setEditBillTarget] = useState(null);
+  const [deletingBillId, setDeletingBillId] = useState(null);
 
   // Modals for GPay settlement and paying my share
   const [payShareTargetBill, setPayShareTargetBill] = useState(null);
@@ -350,24 +358,50 @@ export const SplitBillManager = ({
                     </div>
                   </div>
 
-                  <div className="sm:text-right mt-1 sm:mt-0">
-                    <p className="text-[11px] text-slate-400">Total Bill:</p>
-                    <p className="text-base sm:text-lg font-black text-white font-mono-numbers">
-                      {currency}{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </p>
-                    <p className="text-[10px] text-slate-400">
-                      Your Share:{' '}
-                      <span className="text-indigo-300 font-bold">{currency}{myShare.toLocaleString('en-IN')}</span>
-                      {isUserPayer && (
-                        <>
-                          {' '}
-                          | Still Due from Friends:{' '}
-                          <span className="text-amber-400 font-bold">
-                            {currency}{remaining.toLocaleString('en-IN')}
-                          </span>
-                        </>
+                  <div className="flex items-start sm:items-center justify-between sm:justify-end gap-3 mt-1 sm:mt-0">
+                    <div className="sm:text-right">
+                      <p className="text-[11px] text-slate-400">Total Bill:</p>
+                      <p className="text-base sm:text-lg font-black text-white font-mono-numbers">
+                        {currency}{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Your Share:{' '}
+                        <span className="text-indigo-300 font-bold">{currency}{myShare.toLocaleString('en-IN')}</span>
+                        {isUserPayer && (
+                          <>
+                            {' '}
+                            | Still Due from Friends:{' '}
+                            <span className="text-amber-400 font-bold">
+                              {currency}{remaining.toLocaleString('en-IN')}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {onUpdateSplitBill && (
+                        <button
+                          type="button"
+                          onClick={() => setEditBillTarget(bill)}
+                          className="p-2 rounded-xl text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 border border-white/5 hover:border-amber-500/30 transition-all cursor-pointer"
+                          title="Edit split bill title or date"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
                       )}
-                    </p>
+
+                      {onDeleteSplitBill && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteBillTarget(bill)}
+                          className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-white/5 hover:border-rose-500/30 transition-all flex-shrink-0 cursor-pointer"
+                          title="Delete split bill & transactions"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -546,6 +580,43 @@ export const SplitBillManager = ({
         confirmText="Mark Unpaid"
         variant="warning"
         loading={Boolean(settlingId)}
+      />
+
+      {/* Delete Split Bill Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deleteBillTarget)}
+        onClose={() => {
+          if (!deletingBillId) setDeleteBillTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!deleteBillTarget || deletingBillId) return;
+          setDeletingBillId(deleteBillTarget.id);
+          try {
+            await onDeleteSplitBill(deleteBillTarget.id);
+            setDeleteBillTarget(null);
+          } finally {
+            setDeletingBillId(null);
+          }
+        }}
+        title="Delete Split Bill"
+        message={
+          (deleteBillTarget?.payer_type || 'user') === 'user'
+            ? `Permanently delete "${deleteBillTarget?.title}"? This will delete this outing, remove its transaction from your financial ledger, and refund ₹${parseFloat(deleteBillTarget?.total_amount || 0).toLocaleString('en-IN')} back to your bank account.`
+            : `Permanently delete "${deleteBillTarget?.title}"? This will remove this outing and any linked transactions.`
+        }
+        itemTitle={deleteBillTarget?.title}
+        itemAmount={deleteBillTarget ? parseFloat(deleteBillTarget.total_amount || 0) : undefined}
+        confirmText="Delete Split Bill"
+        variant="danger"
+        loading={Boolean(deletingBillId)}
+      />
+
+      {/* Edit Split Bill Modal */}
+      <EditSplitModal
+        isOpen={Boolean(editBillTarget)}
+        onClose={() => setEditBillTarget(null)}
+        onUpdate={onUpdateSplitBill}
+        splitBill={editBillTarget}
       />
     </div>
   );

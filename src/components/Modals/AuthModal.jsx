@@ -82,34 +82,6 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           </button>
         </div>
 
-        {/* Quick User Selection Chips */}
-        {allUsers && allUsers.length > 0 && mode === 'login' && (
-          <div className="mt-3">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-              Quick Pick Profile:
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {allUsers.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setUsername(u.username);
-                    setPin('1234'); // autofill demo pin for easy testing
-                  }}
-                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all ${
-                    username === u.username
-                      ? 'border-indigo-500 bg-indigo-500/20 text-white font-bold'
-                      : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  @{u.username}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="space-y-3.5 mt-3" autoComplete="off">
           {mode === 'register' && (
             <div>
