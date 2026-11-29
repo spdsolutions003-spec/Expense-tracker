@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, HandHeart, BellRing, Phone, Calendar, Loader2, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { X, HandHeart, BellRing, Phone, Calendar, Loader2, ArrowUpRight, ArrowDownLeft, ShieldCheck } from 'lucide-react';
 
 export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDirection = 'lent' }) => {
-  const [direction, setDirection] = useState(initialDirection); // 'lent' | 'borrowed'
+  const [direction, setDirection] = useState(initialDirection); // 'lent' | 'safekeeping' | 'borrowed'
   const [accountId, setAccountId] = useState(accounts[0]?.id || '');
   const [personName, setPersonName] = useState('');
   const [personPhone, setPersonPhone] = useState('');
@@ -47,34 +47,55 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
       });
       onClose();
     } catch (err) {
-      console.error('Failed to record loan:', err);
+      console.error('Failed to record loan/safekeeping:', err);
     } finally {
       setLoading(false);
     }
   };
 
   const isLent = direction === 'lent';
+  const isSafekeeping = direction === 'safekeeping';
+  const isBorrowed = direction === 'borrowed';
+
+  const selectedAcc = accounts.find((a) => a.id.toString() === accountId?.toString()) || accounts[0];
+  const numAmount = parseFloat(amount) || 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-      <div className="w-full max-w-md rounded-3xl bg-[#141829] border border-indigo-500/30 p-6 shadow-2xl animate-in zoom-in-95">
+      <div className="w-full max-w-lg rounded-3xl bg-[#141829] border border-indigo-500/30 p-6 shadow-2xl animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className={`p-2 rounded-xl border ${
-              isLent
+            <div className={`p-2.5 rounded-2xl border ${
+              isSafekeeping
+                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                : isLent
                 ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30'
                 : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
             }`}>
-              {isLent ? <HandHeart className="w-5 h-5" /> : <ArrowDownLeft className="w-5 h-5" />}
+              {isSafekeeping ? (
+                <ShieldCheck className="w-5 h-5" />
+              ) : isLent ? (
+                <HandHeart className="w-5 h-5" />
+              ) : (
+                <ArrowDownLeft className="w-5 h-5" />
+              )}
             </div>
             <div>
               <h3 className="font-extrabold text-white text-base">
-                {isLent ? 'Lend Money (Helping Hand)' : 'Borrow Money (From Friend)'}
+                {isSafekeeping
+                  ? 'Safekeeping Vault (Hold for Friend)'
+                  : isLent
+                  ? 'Lend Money (Helping Hand)'
+                  : 'Borrow Money (From Friend)'}
               </h3>
               <p className="text-xs text-slate-400">
-                {isLent ? 'Track money you gave to someone' : 'Track money you received and owe back'}
+                {isSafekeeping
+                  ? 'Friend sent you money to hold securely & return later'
+                  : isLent
+                  ? 'Give help: money debits from bank, tracks to collect back'
+                  : 'Take help: money credits to bank, tracks repayment'}
               </p>
             </div>
           </div>
@@ -83,46 +104,73 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
           </button>
         </div>
 
-        {/* Direction Selector Tabs */}
-        <div className="grid grid-cols-2 gap-2 mt-4 p-1 rounded-2xl bg-black/40 border border-white/10">
+        {/* 3-Way Direction Selector Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 mt-4 p-1 rounded-2xl bg-black/40 border border-white/10">
           <button
             type="button"
             onClick={() => setDirection('lent')}
-            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
               isLent
                 ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>I Lent (They Owe Me)</span>
+            <div className="flex items-center gap-1">
+              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>I Lent</span>
+            </div>
+            <span className="text-[10px] opacity-75 font-normal">Debits Bank</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDirection('safekeeping')}
+            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
+              isSafekeeping
+                ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-600/30'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Safekeeping</span>
+            </div>
+            <span className="text-[10px] opacity-75 font-normal">Vault Credit</span>
           </button>
 
           <button
             type="button"
             onClick={() => setDirection('borrowed')}
-            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-              !isLent
+            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
+              isBorrowed
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <ArrowDownLeft className="w-3.5 h-3.5" />
-            <span>I Borrowed (I Owe Them)</span>
+            <div className="flex items-center gap-1">
+              <ArrowDownLeft className="w-3.5 h-3.5" />
+              <span>I Borrowed</span>
+            </div>
+            <span className="text-[10px] opacity-75 font-normal">Credits Bank</span>
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4" autoComplete="off">
           
-          {/* Person Name */}
+          {/* Friend Name */}
           <div>
             <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-              {isLent ? "Friend / Person's Name" : "Lender / Friend's Name"}
+              {isSafekeeping
+                ? "Friend's Name (Who Sent Money to Hold)"
+                : isLent
+                ? "Friend's Name (Who You Lent To)"
+                : "Lender / Friend's Name (Who Lent You)"}
             </label>
             <input
               type="text"
               required
               autoComplete="off"
+              placeholder={isSafekeeping ? 'e.g. Ramesh (Sent to keep in vault)' : 'e.g. Rahul Sharma'}
               value={personName}
               onChange={(e) => setPersonName(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-500 font-medium"
@@ -140,20 +188,26 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
                 step="0.01"
                 required
                 autoComplete="off"
+                placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 font-mono-numbers text-base font-bold focus:outline-none ${
-                  isLent ? 'text-indigo-300 focus:border-indigo-500' : 'text-emerald-300 focus:border-emerald-500'
+                  isSafekeeping
+                    ? 'text-amber-300 focus:border-amber-500'
+                    : isLent
+                    ? 'text-indigo-300 focus:border-indigo-500'
+                    : 'text-emerald-300 focus:border-emerald-500'
                 }`}
               />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-                Phone Number
+                Phone Number (Optional)
               </label>
               <input
                 type="text"
                 autoComplete="off"
+                placeholder="10-digit mobile"
                 value={personPhone}
                 onChange={(e) => setPersonPhone(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500"
@@ -161,7 +215,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
             </div>
           </div>
 
-          {/* Account & Due Date */}
+          {/* Account & Expected Return/Due Date */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
@@ -182,7 +236,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
 
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-                {isLent ? 'Get-Back Due Date' : 'Return Due Date'}
+                {isSafekeeping ? 'Return By Date' : isLent ? 'Get-Back Due Date' : 'Repayment Due Date'}
               </label>
               <input
                 type="date"
@@ -194,6 +248,26 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
             </div>
           </div>
 
+          {/* Live Bank Impact Banner */}
+          <div className={`p-3 rounded-2xl border text-xs flex items-center justify-between ${
+            isSafekeeping
+              ? 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+              : isLent
+              ? 'bg-rose-500/10 border-rose-500/20 text-rose-300'
+              : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+          }`}>
+            <span className="font-semibold">
+              {isSafekeeping
+                ? `🛡️ Safe Vault Deposit: +₹${numAmount.toLocaleString('en-IN')} will be credited to ${selectedAcc?.account_name || 'Bank'}`
+                : isLent
+                ? `💸 Debit: -₹${numAmount.toLocaleString('en-IN')} will be deducted from ${selectedAcc?.account_name || 'Bank'}`
+                : `💰 Credit: +₹${numAmount.toLocaleString('en-IN')} will be credited to ${selectedAcc?.account_name || 'Bank'}`}
+            </span>
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-white/10">
+              Synced with Ledger ✓
+            </span>
+          </div>
+
           {/* Reason Notes */}
           <div>
             <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
@@ -202,6 +276,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
             <textarea
               rows={2}
               autoComplete="off"
+              placeholder={isSafekeeping ? 'e.g. Keeping in my vault while friend is traveling' : 'e.g. Urgent college fee assistance'}
               value={reasonNotes}
               onChange={(e) => setReasonNotes(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500"
@@ -215,7 +290,11 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
               <div>
                 <p className="text-xs font-bold text-white">Enable Due Date Notifications</p>
                 <p className="text-[10px] text-slate-400">
-                  {isLent ? 'Alerts you to collect money back' : 'Alerts you before payment is due'}
+                  {isSafekeeping
+                    ? 'Alerts you when the scheduled date to return money arrives'
+                    : isLent
+                    ? 'Alerts you to collect money back'
+                    : 'Alerts you before payment is due'}
                 </p>
               </div>
             </div>
@@ -232,7 +311,9 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
             type="submit"
             disabled={loading}
             className={`w-full mt-2 py-3 rounded-xl text-white font-extrabold text-sm shadow-lg transition-all active:scale-98 disabled:opacity-50 flex items-center justify-center gap-2 ${
-              isLent
+              isSafekeeping
+                ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
+                : isLent
                 ? 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
                 : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
             }`}
@@ -241,6 +322,8 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
             <span>
               {loading
                 ? 'Recording...'
+                : isSafekeeping
+                ? 'Accept Safekeeping & Credit Bank'
                 : isLent
                 ? 'Record Money Lent & Debit Bank'
                 : 'Record Money Borrowed & Credit Bank'}

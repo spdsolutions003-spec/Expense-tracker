@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   CreditCard,
   TrendingUp,
@@ -9,6 +9,7 @@ import {
   Pencil,
   ArrowRightLeft,
   ChevronDown,
+  CheckCircle,
 } from 'lucide-react';
 
 export const WalletSummary = ({
@@ -16,22 +17,22 @@ export const WalletSummary = ({
   accounts = [],
   loanSummary = {},
   splitSummary = {},
-  selectedAccountFilter,
-  onSelectAccountFilter,
+  selectedAccountId = 'all',
+  onSelectAccountId,
   onOpenTransfer,
   onOpenAddAccount,
   onEditAccount,
 }) => {
   const currency = '₹';
-  const totalNetWorth = summary.totalNetWorth || 0;
+  const calculatedNetWorth = accounts.reduce((sum, a) => sum + (parseFloat(a.balance) || 0), 0);
+  const totalNetWorth =
+    typeof summary.totalNetWorth === 'number' && summary.totalNetWorth > 0
+      ? summary.totalNetWorth
+      : calculatedNetWorth;
   const accountCount = accounts.length || 0;
-  const [selectedBankId, setSelectedBankId] = useState('all');
 
-  // Accounts to display based on dropdown selection
-  const displayedAccounts =
-    selectedBankId === 'all'
-      ? accounts
-      : accounts.filter((a) => a.id.toString() === selectedBankId.toString());
+  // Selected account object (if any)
+  const isAllSelected = !selectedAccountId || selectedAccountId === 'all';
 
   return (
     <div className="space-y-4">
@@ -61,11 +62,12 @@ export const WalletSummary = ({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* 1. TOTAL COMBINED NET WORTH */}
         <div
-          onClick={() => onSelectAccountFilter('all')}
-          className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 cursor-pointer transition-all duration-300 border md:col-span-2 ${selectedAccountFilter === 'all'
-            ? 'border-indigo-500/80 bg-gradient-to-br from-[#1e1b4b] via-[#17133b] to-[#0f1123] shadow-2xl shadow-indigo-500/20 scale-[1.005]'
-            : 'border-white/10 bg-[#12162b]/80 hover:border-white/20'
-            }`}
+          onClick={() => onSelectAccountId && onSelectAccountId('all')}
+          className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 cursor-pointer transition-all duration-300 border md:col-span-2 ${
+            isAllSelected
+              ? 'border-indigo-500/80 bg-gradient-to-br from-[#1e1b4b] via-[#17133b] to-[#0f1123] shadow-2xl shadow-indigo-500/20 scale-[1.005]'
+              : 'border-white/10 bg-[#12162b]/80 hover:border-white/20'
+          }`}
         >
           <div className="absolute -top-12 -right-12 w-44 h-44 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="flex items-center justify-between">
@@ -74,8 +76,15 @@ export const WalletSummary = ({
                 <TrendingUp className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-bold text-indigo-300 uppercase tracking-wider">Total Net Worth</p>
-                <p className="text-[11px] text-slate-400">Combined balance across your bank accounts</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-bold text-indigo-300 uppercase tracking-wider">Total Net Worth</p>
+                  {isAllSelected && (
+                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-500/40">
+                      All Banks Selected
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400">Combined balance across your bank accounts (Click to view all)</p>
               </div>
             </div>
 
@@ -159,7 +168,7 @@ export const WalletSummary = ({
         </div>
       </div>
 
-      {/* Your Bank Accounts Section with Dropdown */}
+      {/* Your Bank Accounts Section with Dropdown & Clickable Cards */}
       <div className="rounded-3xl border border-white/10 bg-[#12162b]/80 p-4 sm:p-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
           <div className="flex items-center gap-2">
@@ -170,7 +179,7 @@ export const WalletSummary = ({
               <h3 className="text-xs font-black text-white uppercase tracking-wider">
                 Your Bank Accounts
               </h3>
-              <p className="text-[10px] text-slate-400">Select an account from the dropdown</p>
+              <p className="text-[10px] text-slate-400">Click any bank card to view its ledger & calculated credits/debits</p>
             </div>
           </div>
 
@@ -178,15 +187,15 @@ export const WalletSummary = ({
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">
               <select
-                value={selectedBankId}
-                onChange={(e) => setSelectedBankId(e.target.value)}
+                value={selectedAccountId ? selectedAccountId.toString() : 'all'}
+                onChange={(e) => onSelectAccountId && onSelectAccountId(e.target.value)}
                 className="w-full appearance-none px-3.5 py-2 pr-8 rounded-xl bg-white/5 border border-white/15 text-xs font-bold text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="all" className="bg-[#141829]">
                   Show All Bank Accounts ({accountCount})
                 </option>
                 {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id} className="bg-[#141829]">
+                  <option key={acc.id} value={acc.id.toString()} className="bg-[#141829]">
                     {acc.account_name} — {currency}{parseFloat(acc.balance).toLocaleString('en-IN')}
                   </option>
                 ))}
@@ -204,70 +213,109 @@ export const WalletSummary = ({
           </div>
         </div>
 
-        {/* Selected Bank Cards */}
+        {/* Bank Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3.5">
-          {displayedAccounts.map((acc) => {
+          {accounts.map((acc) => {
             const isMain = acc.account_type === 'main';
             const bal = parseFloat(acc.balance || 0);
+            const isSelected = selectedAccountId && selectedAccountId.toString() === acc.id.toString();
+            const credits = acc.total_credits || 0;
+            const debits = acc.total_debits || 0;
 
             return (
               <div
                 key={acc.id}
-                className="group relative p-4 rounded-2xl border border-white/10 bg-[#141829] hover:border-indigo-500/40 transition-all shadow-md"
+                onClick={() => onSelectAccountId && onSelectAccountId(isSelected ? 'all' : acc.id.toString())}
+                className={`group relative p-4 rounded-2xl border transition-all shadow-md cursor-pointer flex flex-col justify-between ${
+                  isSelected
+                    ? 'border-indigo-500 bg-indigo-950/40 ring-2 ring-indigo-500 shadow-indigo-500/20 scale-[1.01]'
+                    : 'border-white/10 bg-[#141829] hover:border-indigo-500/40 hover:bg-white/[0.04]'
+                }`}
               >
-                {/* Top Row: Name + Edit Pencil */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="p-2 rounded-xl bg-indigo-500/20 text-indigo-400 flex-shrink-0">
-                      <CreditCard className="w-4 h-4" />
+                <div>
+                  {/* Top Row: Name + Edit Pencil */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 truncate">
+                      <div className={`p-2 rounded-xl flex-shrink-0 ${
+                        isSelected ? 'bg-indigo-500 text-white' : 'bg-indigo-500/20 text-indigo-400'
+                      }`}>
+                        <CreditCard className="w-4 h-4" />
+                      </div>
+
+                      <div className="truncate">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-white truncate" title={acc.account_name}>
+                            {acc.account_name}
+                          </p>
+                          {isSelected && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md bg-indigo-500 text-white flex items-center gap-0.5">
+                              <CheckCircle className="w-2.5 h-2.5" />
+                              <span>Active</span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                          {isMain ? 'Primary / Salary' : 'Savings / Bank'}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="truncate">
-                      <p className="text-xs font-bold text-white truncate" title={acc.account_name}>
-                        {acc.account_name}
-                      </p>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                        {isMain ? 'Primary / Salary' : 'Savings / Bank'}
+                    {/* Edit Pencil Button */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditAccount(acc);
+                      }}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                      title="Rename or Edit Bank"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Calculated Credit & Debit Metrics for this bank */}
+                  <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-white/5 text-[11px]">
+                    <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                      <span className="text-[9px] text-emerald-400 font-bold uppercase block">Credits (+)</span>
+                      <span className="text-xs font-black text-emerald-300 font-mono-numbers">
+                        +{currency}{credits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                      <span className="text-[9px] text-rose-400 font-bold uppercase block">Debits (-)</span>
+                      <span className="text-xs font-black text-rose-300 font-mono-numbers">
+                        -{currency}{debits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
                   </div>
 
-                  {/* Edit Pencil Button */}
-                  <button
-                    onClick={() => onEditAccount(acc)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                    title="Rename or Edit Bank"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                  {/* Available Balance */}
+                  <div className="mt-2.5 flex items-baseline justify-between">
+                    <span className="text-[11px] text-slate-400 font-semibold">Available Balance:</span>
+                    <span className={`text-base font-extrabold font-mono-numbers ${bal < 0 ? 'text-rose-400' : 'text-white'}`}>
+                      {currency}{bal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  {acc.notes && (
+                    <p className="text-[10px] text-slate-400 italic mt-1 truncate">"{acc.notes}"</p>
+                  )}
                 </div>
 
-                {/* Balance */}
-                <div className="mt-3 flex items-baseline justify-between">
-                  <span className="text-[11px] text-slate-400">Available:</span>
-                  <span className="text-base font-extrabold font-mono-numbers text-white">
-                    {currency}{bal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                </div>
-
-                {acc.notes && (
-                  <p className="text-[10px] text-slate-400 italic mt-1 truncate">"{acc.notes}"</p>
-                )}
-
-                {/* Transfer shortcut */}
+                {/* Transfer & Action Footer */}
                 <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-indigo-400 group-hover:text-indigo-300">
+                    {isSelected ? '✓ Showing transactions below' : 'Tap to filter transactions ➔'}
+                  </span>
                   <button
-                    onClick={() => onOpenTransfer()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenTransfer();
+                    }}
                     className="text-[10px] text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1"
                   >
                     <ArrowRightLeft className="w-3 h-3" />
-                    <span>Transfer to/from</span>
-                  </button>
-                  <button
-                    onClick={() => onEditAccount(acc)}
-                    className="text-[10px] text-slate-400 hover:text-white"
-                  >
-                    Edit / Delete
+                    <span>Transfer</span>
                   </button>
                 </div>
               </div>

@@ -65,10 +65,13 @@ export const updateTransactionApi = (id, data) => api.put(`/transactions/${id}`,
 export const deleteTransactionApi = (id) => api.delete(`/transactions/${id}`);
 export const cleanupDuplicateTransactionsApi = () => api.post('/transactions/cleanup-duplicates');
 
-// Helping Hand (Loans)
+// Helping Hand (Loans & Safekeeping Vault)
 export const getLoansApi = () => api.get('/loans');
 export const createLoanApi = (data) => api.post('/loans', data);
 export const repayLoanApi = (data) => api.post('/loans/repay', data);
+export const updateLoanApi = (id, data) => api.put(`/loans/${id}`, data);
+export const syncLoansWithBankApi = () => api.post('/loans/sync');
+export const deleteLoanApi = (id) => api.delete(`/loans/${id}`);
 
 // Split Bills
 export const getSplitBillsApi = () => api.get('/split');
@@ -78,6 +81,7 @@ export const payMyShareApi = (data) => api.post('/split/pay-my-share', data);
 export const settleFriendBalanceApi = (data) => api.post('/split/settle-friend', data);
 export const updateSplitBillApi = (id, data) => api.put(`/split/${id}`, data);
 export const deleteSplitBillApi = (id) => api.delete(`/split/${id}`);
+export const syncSplitWithBankApi = () => api.post('/split/sync');
 
 // Recurring Commitments & EMIs (RD, LIC, Loans, SIPs)
 export const getCommitmentsApi = () => api.get('/commitments');

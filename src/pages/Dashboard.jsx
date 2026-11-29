@@ -14,6 +14,9 @@ import {
   getLoansApi,
   createLoanApi,
   repayLoanApi,
+  updateLoanApi,
+  syncLoansWithBankApi,
+  deleteLoanApi,
   getSplitBillsApi,
   createSplitBillApi,
   updateSplitPaymentApi,
@@ -21,6 +24,7 @@ import {
   settleFriendBalanceApi,
   updateSplitBillApi,
   deleteSplitBillApi,
+  syncSplitWithBankApi,
   updateTransactionApi,
   deleteTransactionApi,
   cleanupDuplicateTransactionsApi,
@@ -48,6 +52,7 @@ import { IncomeModal } from '../components/Modals/IncomeModal';
 import { ExpenseModal } from '../components/Modals/ExpenseModal';
 import { TransferVaultModal } from '../components/Modals/TransferVaultModal';
 import { NewLoanModal } from '../components/Modals/NewLoanModal';
+import { EditLoanModal } from '../components/Modals/EditLoanModal';
 import { NewSplitBillModal } from '../components/Modals/NewSplitBillModal';
 import { NewCommitmentModal } from '../components/Modals/NewCommitmentModal';
 import { RepayLoanModal } from '../components/Modals/RepayLoanModal';
@@ -92,7 +97,7 @@ export const Dashboard = () => {
   const [analyticsData, setAnalyticsData] = useState(null);
 
   // Filters
-  const [selectedAccountFilter, setSelectedAccountFilter] = useState('all');
+  const [selectedAccountId, setSelectedAccountId] = useState('all');
   const [transactionTypeFilter, setTransactionTypeFilter] = useState('all');
 
   // Modals
@@ -105,6 +110,7 @@ export const Dashboard = () => {
   const [isNewCommitmentOpen, setIsNewCommitmentOpen] = useState(false);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
+  const [editingLoan, setEditingLoan] = useState(null);
   const [repayTargetLoan, setRepayTargetLoan] = useState(null);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [authModalState, setAuthModalState] = useState({ isOpen: false, mode: 'login' });
@@ -136,9 +142,8 @@ export const Dashboard = () => {
 
     try {
       const params = {};
-      if (selectedAccountFilter !== 'all') {
-        const found = accounts.find((a) => a.account_type === selectedAccountFilter);
-        if (found) params.account_id = found.id;
+      if (selectedAccountId && selectedAccountId !== 'all') {
+        params.account_id = selectedAccountId;
       }
 
       const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes, transRes] = await Promise.all([
@@ -222,9 +227,8 @@ export const Dashboard = () => {
     if (!user?.id) return;
     let isCancelled = false;
     const params = {};
-    if (selectedAccountFilter !== 'all') {
-      const found = accounts.find((a) => a.account_type === selectedAccountFilter);
-      if (found) params.account_id = found.id;
+    if (selectedAccountId && selectedAccountId !== 'all') {
+      params.account_id = selectedAccountId;
     }
 
     getTransactionsApi(params)
@@ -238,7 +242,7 @@ export const Dashboard = () => {
     return () => {
       isCancelled = true;
     };
-  }, [user?.id, selectedAccountFilter, accounts]);
+  }, [user?.id, selectedAccountId]);
 
   // Add individual account
   const handleAddAccount = async (data) => {
@@ -276,9 +280,8 @@ export const Dashboard = () => {
   const refreshTransactionsAndAccounts = useCallback(async () => {
     try {
       const params = {};
-      if (selectedAccountFilter !== 'all') {
-        const found = accounts.find((a) => a.account_type === selectedAccountFilter);
-        if (found) params.account_id = found.id;
+      if (selectedAccountId && selectedAccountId !== 'all') {
+        params.account_id = selectedAccountId;
       }
 
       const [accRes, transRes, analyticsRes] = await Promise.all([
@@ -300,7 +303,7 @@ export const Dashboard = () => {
     } catch (e) {
       console.error('Fast refresh failed:', e);
     }
-  }, [accounts, selectedAccountFilter, selectedYear, selectedMonth]);
+  }, [accounts, selectedAccountId, selectedYear, selectedMonth]);
 
   // Transaction handlers with high-speed targeted refreshes
   const handleAddIncome = async (data) => {
@@ -318,7 +321,7 @@ export const Dashboard = () => {
     await refreshTransactionsAndAccounts();
   };
 
-  // Helping Hand Loans
+  // Helping Hand Loans & Safekeeping Vault
   const handleCreateLoan = async (data) => {
     await createLoanApi(data);
     await loadAllData();
@@ -327,6 +330,34 @@ export const Dashboard = () => {
   const handleRepayLoan = async (data) => {
     await repayLoanApi(data);
     await loadAllData();
+  };
+
+  const handleUpdateLoan = async (id, data) => {
+    try {
+      await updateLoanApi(id, data);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to update record');
+    }
+  };
+
+  const handleSyncLoans = async () => {
+    try {
+      const res = await syncLoansWithBankApi();
+      await loadAllData();
+      alert(res.data?.message || 'Successfully synchronized all loan & safekeeping records with bank accounts!');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to sync loans with bank');
+    }
+  };
+
+  const handleDeleteLoan = async (id) => {
+    try {
+      await deleteLoanApi(id);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to delete loan record');
+    }
   };
 
   // Recurring Commitments (RD, LIC, Loan EMIs, SIPs)
@@ -371,6 +402,16 @@ export const Dashboard = () => {
   const handleSettleFriend = async (data) => {
     await settleFriendBalanceApi(data);
     await loadAllData();
+  };
+
+  const handleSyncSplitBills = async () => {
+    try {
+      const res = await syncSplitWithBankApi();
+      await loadAllData();
+      alert(res.data?.message || 'Successfully synchronized all split bills with bank accounts!');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to sync split bills with bank');
+    }
   };
 
   const handleDeleteSplitBill = async (id) => {
@@ -574,8 +615,8 @@ export const Dashboard = () => {
           accounts={accounts}
           loanSummary={loanSummary}
           splitSummary={splitSummary}
-          selectedAccountFilter={selectedAccountFilter}
-          onSelectAccountFilter={(type) => setSelectedAccountFilter(type)}
+          selectedAccountId={selectedAccountId}
+          onSelectAccountId={(id) => setSelectedAccountId(id)}
           onOpenTransfer={() => setIsTransferOpen(true)}
           onOpenAddAccount={() => setIsAddAccountOpen(true)}
           onEditAccount={(acc) => setEditingAccount(acc)}
@@ -588,15 +629,18 @@ export const Dashboard = () => {
               transactions={transactions}
               accounts={accounts}
               categories={categories}
+              selectedAccountId={selectedAccountId}
+              onSelectAccountId={(id) => setSelectedAccountId(id)}
               selectedFilter={transactionTypeFilter}
               onSelectFilter={setTransactionTypeFilter}
               onUpdateTransaction={handleUpdateTransaction}
               onDeleteTransaction={handleDeleteTransaction}
+              onCleanDuplicates={handleCleanDuplicates}
             />
           </div>
         )}
 
-        {/* Tab 2: Helping Hand (Loans to friends & get-back alerts) */}
+        {/* Tab 2: Helping Hand (Loans to friends, safekeeping vault, & alerts) */}
         {activeTab === 'loans' && (
           <HelpingHandManager
             loans={loans}
@@ -606,6 +650,9 @@ export const Dashboard = () => {
               setIsNewLoanOpen(true);
             }}
             onOpenRepayLoan={(loan) => setRepayTargetLoan(loan)}
+            onSyncWithBank={handleSyncLoans}
+            onEditLoan={(loan) => setEditingLoan(loan)}
+            onDeleteLoan={handleDeleteLoan}
           />
         )}
 
@@ -619,6 +666,7 @@ export const Dashboard = () => {
             onTogglePayment={handleToggleSplitPayment}
             onPayMyShare={handlePayMyShare}
             onSettleFriend={handleSettleFriend}
+            onSyncWithBank={handleSyncSplitBills}
             onUpdateSplitBill={handleUpdateSplitBill}
             onDeleteSplitBill={handleDeleteSplitBill}
           />
@@ -700,6 +748,14 @@ export const Dashboard = () => {
         onAdd={handleCreateLoan}
         accounts={accounts}
         initialDirection={loanDirection}
+      />
+
+      <EditLoanModal
+        isOpen={!!editingLoan}
+        onClose={() => setEditingLoan(null)}
+        onUpdate={handleUpdateLoan}
+        loan={editingLoan}
+        accounts={accounts}
       />
 
       <NewSplitBillModal

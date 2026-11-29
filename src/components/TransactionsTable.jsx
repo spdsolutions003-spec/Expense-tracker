@@ -12,6 +12,10 @@ import {
   Trash2,
   Edit3,
   Loader2,
+  Sparkles,
+  Building2,
+  X,
+  CheckCircle,
 } from 'lucide-react';
 import ConfirmModal from './Modals/ConfirmModal';
 import { EditTransactionModal } from './Modals/EditTransactionModal';
@@ -20,10 +24,13 @@ export const TransactionsTable = ({
   transactions = [],
   accounts = [],
   categories = [],
+  selectedAccountId = 'all',
+  onSelectAccountId,
   selectedFilter,
   onSelectFilter,
   onUpdateTransaction,
   onDeleteTransaction,
+  onCleanDuplicates,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDateFilter, setSelectedDateFilter] = useState('');
@@ -32,9 +39,12 @@ export const TransactionsTable = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const currency = '₹';
 
+  const isBankSpecific = selectedAccountId && selectedAccountId !== 'all';
+  const currentSelectedAccount = isBankSpecific
+    ? accounts.find((a) => a.id.toString() === selectedAccountId.toString())
+    : null;
+
   // Reliable clean calendar date extractor: always returns YYYY-MM-DD
-  // Handles plain "YYYY-MM-DD" without timezone shift, and converts ISO/UTC timestamps
-  // to the user's local calendar date (e.g. 2026-11-27T18:30:00Z -> 2026-11-28 in IST).
   const getCleanDateStr = (val) => {
     if (!val) return '';
     if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
@@ -71,7 +81,7 @@ export const TransactionsTable = ({
   };
 
   const filtered = transactions.filter((t) => {
-    const matchesFilter =
+    const matchesType =
       selectedFilter === 'all' ||
       (selectedFilter === 'income' && t.type === 'income') ||
       (selectedFilter === 'expense' && t.type === 'expense') ||
@@ -83,28 +93,64 @@ export const TransactionsTable = ({
       t.title?.toLowerCase().includes(searchLower) ||
       t.notes?.toLowerCase().includes(searchLower) ||
       t.tags?.toLowerCase().includes(searchLower) ||
-      t.category_name?.toLowerCase().includes(searchLower);
+      t.category_name?.toLowerCase().includes(searchLower) ||
+      t.account_name?.toLowerCase().includes(searchLower);
 
     const matchesDate = matchesDateFilter(t.transaction_date, selectedDateFilter);
 
-    return matchesFilter && matchesSearch && matchesDate;
+    return matchesType && matchesSearch && matchesDate;
   });
 
-  const dayIncome = filtered
-    .filter((t) => t.type === 'income')
-    .reduce((s, t) => s + parseFloat(t.amount || 0), 0);
-  const dayExpense = filtered
-    .filter((t) => t.type === 'expense')
-    .reduce((s, t) => s + parseFloat(t.amount || 0), 0);
-  const dayNet = dayIncome - dayExpense;
+  // Calculate credits, debits & net for visible items (with transfer direction awareness for selected bank)
+  let calculatedCredits = 0;
+  let calculatedDebits = 0;
+
+  filtered.forEach((t) => {
+    const amt = parseFloat(t.amount) || 0;
+    if (t.type === 'income') {
+      calculatedCredits += amt;
+    } else if (t.type === 'expense') {
+      calculatedDebits += amt;
+    } else if (t.type === 'transfer') {
+      if (isBankSpecific) {
+        if (t.account_id && t.account_id.toString() === selectedAccountId.toString()) {
+          calculatedDebits += amt; // Money transferred out of this account
+        } else if (t.to_account_id && t.to_account_id.toString() === selectedAccountId.toString()) {
+          calculatedCredits += amt; // Money transferred into this account
+        }
+      }
+    }
+  });
+
+  const calculatedNet = calculatedCredits - calculatedDebits;
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#12162b]/80 p-5 sm:p-6 shadow-xl">
-      {/* Header & Filter Controls */}
+    <div className="rounded-3xl border border-white/10 bg-[#12162b]/80 p-5 sm:p-6 shadow-xl space-y-4">
+      {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
-        <div>
-          <h2 className="text-lg font-black text-white tracking-tight">Financial Ledger & Notes</h2>
-          <p className="text-xs text-slate-400">Detailed record of credits, debits with reasons, and vault deposits.</p>
+        <div className="flex items-center gap-3">
+          <div>
+            <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-2">
+              <span>Financial Ledger & Notes</span>
+              {isBankSpecific && currentSelectedAccount && (
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/30">
+                  {currentSelectedAccount.account_name}
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-slate-400">Detailed record of credits, debits, and vault transfers.</p>
+          </div>
+          {onCleanDuplicates && (
+            <button
+              type="button"
+              onClick={onCleanDuplicates}
+              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-sm"
+              title="Remove any duplicate transactions and auto-heal bank account balances"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Clean Duplicates & Sync Ledger</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -114,6 +160,7 @@ export const TransactionsTable = ({
             <input
               type="text"
               autoComplete="off"
+              placeholder="Search transactions..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 pr-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 w-36 sm:w-52"
@@ -158,8 +205,119 @@ export const TransactionsTable = ({
         </div>
       </div>
 
+      {/* Quick Bank Account Selector Pills */}
+      {accounts.length > 0 && onSelectAccountId && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1 mr-1 flex-shrink-0">
+            <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Bank:</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onSelectAccountId('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
+              !isBankSpecific
+                ? 'border-indigo-500 bg-indigo-500/25 text-white shadow-sm'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+            }`}
+          >
+            All Bank Accounts ({accounts.length})
+          </button>
+          {accounts.map((acc) => {
+            const isThisBank = isBankSpecific && selectedAccountId.toString() === acc.id.toString();
+            const bal = parseFloat(acc.balance || 0);
+            return (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => onSelectAccountId(isThisBank ? 'all' : acc.id.toString())}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                  isThisBank
+                    ? 'border-indigo-500 bg-indigo-500/30 text-white shadow-md ring-1 ring-indigo-500'
+                    : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>{acc.account_name}</span>
+                <span className={`text-[10px] font-mono font-bold ${bal < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  {currency}{bal.toLocaleString('en-IN')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Dedicated Bank Account Ledger Banner & Calculated Totals (Shown when a particular bank is clicked) */}
+      {isBankSpecific && currentSelectedAccount && (
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-purple-950/40 to-[#141829] border border-indigo-500/30 shadow-lg space-y-3 animate-in fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                <CreditCard className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-black text-white">{currentSelectedAccount.account_name}</h3>
+                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                    {currentSelectedAccount.account_type === 'main' ? 'Primary / Salary' : 'Savings / Bank'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Showing all transactions & calculated totals for this specific bank account
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectAccountId && onSelectAccountId('all')}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/15 text-xs font-bold transition-all self-start sm:self-auto flex items-center gap-1.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Show All Accounts</span>
+            </button>
+          </div>
+
+          {/* 4 KPI Metric Cards: Credits (+), Debits (-), Net Calculated, Available Balance */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-white/10">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+              <p className="text-[10px] text-emerald-400 font-bold uppercase">Total Credits (+)</p>
+              <p className="text-sm sm:text-base font-black text-emerald-300 font-mono-numbers mt-0.5">
+                +{currency}{(currentSelectedAccount.total_credits ?? calculatedCredits).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
+              <p className="text-[10px] text-rose-400 font-bold uppercase">Total Debits (-)</p>
+              <p className="text-sm sm:text-base font-black text-rose-300 font-mono-numbers mt-0.5">
+                -{currency}{(currentSelectedAccount.total_debits ?? calculatedDebits).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+              <p className="text-[10px] text-cyan-400 font-bold uppercase">Net Calculation</p>
+              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${
+                (currentSelectedAccount.net_flow ?? calculatedNet) >= 0 ? 'text-cyan-300' : 'text-rose-300'
+              }`}>
+                {(currentSelectedAccount.net_flow ?? calculatedNet) >= 0 ? '+ ' : '- '}
+                {currency}{Math.abs(currentSelectedAccount.net_flow ?? calculatedNet).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30">
+              <p className="text-[10px] text-indigo-300 font-bold uppercase">Available Balance</p>
+              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${
+                parseFloat(currentSelectedAccount.balance || 0) < 0 ? 'text-rose-400' : 'text-white'
+              }`}>
+                {currency}{parseFloat(currentSelectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Date Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5 pb-3 border-b border-white/5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 pb-2 border-b border-white/5 text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1 mr-1">
             <Calendar className="w-3.5 h-3.5 text-indigo-400" />
@@ -200,7 +358,7 @@ export const TransactionsTable = ({
           </button>
         </div>
 
-        {/* Custom Specific Date Picker */}
+        {/* Custom Date Picker */}
         <div className="flex items-center gap-2">
           <input
             type="date"
@@ -223,7 +381,7 @@ export const TransactionsTable = ({
 
       {/* Date Filter Summary Badge if a date is selected */}
       {selectedDateFilter && (
-        <div className="mt-3 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-wrap items-center justify-between gap-2 text-xs animate-in fade-in">
+        <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-wrap items-center justify-between gap-2 text-xs animate-in fade-in">
           <div className="flex items-center gap-2">
             <span className="font-bold text-white">
               Transactions for {formatCalendarDate(selectedDateFilter, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}:
@@ -233,10 +391,10 @@ export const TransactionsTable = ({
             </span>
           </div>
           <div className="flex items-center gap-3 text-xs font-mono-numbers">
-            <span className="text-emerald-400 font-bold">+₹{dayIncome.toLocaleString('en-IN')}</span>
-            <span className="text-rose-400 font-bold">-₹{dayExpense.toLocaleString('en-IN')}</span>
-            <span className={`font-black ${dayNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-              Net: {dayNet >= 0 ? '+₹' : '-₹'}{Math.abs(dayNet).toLocaleString('en-IN')}
+            <span className="text-emerald-400 font-bold">+{currency}{calculatedCredits.toLocaleString('en-IN')}</span>
+            <span className="text-rose-400 font-bold">-{currency}{calculatedDebits.toLocaleString('en-IN')}</span>
+            <span className={`font-black ${calculatedNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+              Net: {calculatedNet >= 0 ? '+ ' : '- '}{currency}{Math.abs(calculatedNet).toLocaleString('en-IN')}
             </span>
           </div>
         </div>
@@ -246,16 +404,32 @@ export const TransactionsTable = ({
       {filtered.length === 0 ? (
         <div className="text-center py-12 px-4">
           <FileText className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-slate-300">No transactions match your search</p>
+          <p className="text-sm font-semibold text-slate-300">
+            {isBankSpecific && currentSelectedAccount
+              ? `No transactions found for ${currentSelectedAccount.account_name}`
+              : 'No transactions match your search'}
+          </p>
           <p className="text-xs text-slate-500 mt-1">Try switching filters or add a new transaction using the top buttons.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
           {filtered.map((t) => {
             const isIncome = t.type === 'income';
             const isExpense = t.type === 'expense';
             const isTransfer = t.type === 'transfer';
-            const amount = parseFloat(t.amount);
+            const parsedAmt = parseFloat(t.amount);
+            const amount = isNaN(parsedAmt) ? 0 : parsedAmt;
+            const displayTitle = t.title?.startsWith('enc:v1:')
+              ? (t.category_name ? `${t.category_name} Expense` : `Transaction #${t.id}`)
+              : (t.title || 'Untitled');
+            const displayAccountName = t.account_name?.startsWith('enc:v1:')
+              ? 'Bank Account'
+              : (t.account_name || 'Wallet');
+            const displayNotes = t.notes?.startsWith('enc:v1:') ? '' : t.notes;
+
+            // Transfer direction for selected bank account
+            const isTransferOut = isBankSpecific && isTransfer && t.account_id && t.account_id.toString() === selectedAccountId.toString();
+            const isTransferIn = isBankSpecific && isTransfer && t.to_account_id && t.to_account_id.toString() === selectedAccountId.toString();
 
             return (
               <div
@@ -267,22 +441,22 @@ export const TransactionsTable = ({
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div
                       className={`p-2 rounded-xl flex-shrink-0 mt-0.5 ${
-                        isIncome
+                        isIncome || isTransferIn
                           ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          : isExpense
+                          : isExpense || isTransferOut
                           ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                       }`}
                     >
-                      {isIncome && <ArrowUpRight className="w-3.5 h-3.5" />}
-                      {isExpense && <ArrowDownRight className="w-3.5 h-3.5" />}
-                      {isTransfer && <ArrowRightLeft className="w-3.5 h-3.5" />}
+                      {(isIncome || isTransferIn) && <ArrowUpRight className="w-3.5 h-3.5" />}
+                      {(isExpense || isTransferOut) && <ArrowDownRight className="w-3.5 h-3.5" />}
+                      {isTransfer && !isBankSpecific && <ArrowRightLeft className="w-3.5 h-3.5" />}
                     </div>
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="text-xs sm:text-sm font-bold text-white truncate leading-tight">
-                          {t.title}
+                          {displayTitle}
                         </p>
                         {t.category_name && (
                           <span
@@ -296,11 +470,21 @@ export const TransactionsTable = ({
                             {t.category_name}
                           </span>
                         )}
+                        {isTransferIn && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            Transfer In
+                          </span>
+                        )}
+                        {isTransferOut && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            Transfer Out
+                          </span>
+                        )}
                       </div>
 
-                      {t.notes && (
+                      {displayNotes && (
                         <p className="text-[11px] text-slate-300 italic mt-0.5 truncate">
-                          "{t.notes}"
+                          "{displayNotes}"
                         </p>
                       )}
                     </div>
@@ -313,7 +497,7 @@ export const TransactionsTable = ({
                         type="button"
                         onClick={() => setTransactionToEdit(t)}
                         className="p-1 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                        title="Edit transaction category, title, notes"
+                        title="Edit transaction"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -349,8 +533,8 @@ export const TransactionsTable = ({
                       <span className="truncate flex items-center gap-1">
                         <CreditCard className="w-3 h-3 text-slate-500" />
                         {isTransfer
-                          ? `${t.account_name} ➔ ${t.to_account_name || 'Vault'}`
-                          : t.account_name || 'Wallet'}
+                          ? `${displayAccountName} ➔ ${t.to_account_name || 'Vault'}`
+                          : displayAccountName}
                       </span>
                     </div>
                     {t.tags && (
@@ -363,21 +547,25 @@ export const TransactionsTable = ({
                   <div className="text-right flex-shrink-0">
                     <span
                       className={`text-sm sm:text-base font-extrabold font-mono-numbers block ${
-                        isIncome
+                        isIncome || isTransferIn
                           ? 'text-emerald-400'
-                          : isExpense
+                          : isExpense || isTransferOut
                           ? 'text-rose-400'
                           : 'text-cyan-400'
                       }`}
                     >
-                      {isIncome && '+ '}
-                      {isExpense && '- '}
-                      {isTransfer && '⇄ '}
+                      {(isIncome || isTransferIn) && '+ '}
+                      {(isExpense || isTransferOut) && '- '}
+                      {isTransfer && !isBankSpecific && '⇄ '}
                       {currency}
                       {amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                     <span className="text-[9px] text-slate-400 uppercase font-semibold">
-                      {isIncome ? 'Credit' : isExpense ? 'Debit' : 'Transfer'}
+                      {isIncome || isTransferIn
+                        ? 'Credit'
+                        : isExpense || isTransferOut
+                        ? 'Debit'
+                        : 'Transfer'}
                     </span>
                   </div>
                 </div>
@@ -397,42 +585,25 @@ export const TransactionsTable = ({
         accounts={accounts}
       />
 
-      {/* Sleek React Delete Confirmation Modal */}
+      {/* Delete Confirmation Modal */}
       <ConfirmModal
         isOpen={Boolean(transactionToDelete)}
-        onClose={() => {
-          if (!isDeleting) setTransactionToDelete(null);
-        }}
+        title="Delete Transaction"
+        message={`Are you sure you want to delete "${transactionToDelete?.title || 'this transaction'}"? The bank account balance will be automatically adjusted.`}
+        confirmText="Delete"
+        isDanger={true}
+        isLoading={isDeleting}
+        onClose={() => setTransactionToDelete(null)}
         onConfirm={async () => {
-          if (!transactionToDelete || isDeleting) return;
+          if (!transactionToDelete) return;
           setIsDeleting(true);
           try {
             await onDeleteTransaction(transactionToDelete.id);
             setTransactionToDelete(null);
-          } catch (err) {
-            console.error('Failed to delete transaction:', err);
           } finally {
             setIsDeleting(false);
           }
         }}
-        title="Delete Transaction?"
-        message={
-          transactionToDelete ? (
-            <>
-              Are you sure you want to delete{' '}
-              <strong className="text-white">"{transactionToDelete.title}"</strong> (
-              <span className="font-mono-numbers text-rose-300">
-                ₹{parseFloat(transactionToDelete.amount).toLocaleString('en-IN')}
-              </span>
-              )? This will automatically adjust your bank account balance back.
-            </>
-          ) : (
-            'Are you sure you want to delete this transaction?'
-          )
-        }
-        confirmText="Yes, Delete Transaction"
-        confirmVariant="danger"
-        isLoading={isDeleting}
       />
     </div>
   );

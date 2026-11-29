@@ -15,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   Edit3,
+  RefreshCw,
 } from 'lucide-react';
 import ConfirmModal from './Modals/ConfirmModal';
 import { PayMyShareModal } from './Modals/PayMyShareModal';
@@ -29,12 +30,14 @@ export const SplitBillManager = ({
   onTogglePayment,
   onPayMyShare,
   onSettleFriend,
+  onSyncWithBank,
   onUpdateSplitBill,
   onDeleteSplitBill,
 }) => {
   const currency = '₹';
   const [filter, setFilter] = useState('all'); // 'all' | 'i_paid' | 'friend_paid' | 'active' | 'settled'
   const [settlingId, setSettlingId] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [unpaidTarget, setUnpaidTarget] = useState(null);
   const [deleteBillTarget, setDeleteBillTarget] = useState(null);
   const [editBillTarget, setEditBillTarget] = useState(null);
@@ -71,6 +74,16 @@ export const SplitBillManager = ({
         isMyShare: true,
         bill,
       });
+    }
+  };
+
+  const handleSync = async () => {
+    if (!onSyncWithBank || isSyncing) return;
+    setIsSyncing(true);
+    try {
+      await onSyncWithBank();
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -113,13 +126,28 @@ export const SplitBillManager = ({
           </div>
         </div>
 
-        <button
-          onClick={onOpenNewSplit}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold text-xs shadow-lg shadow-amber-500/20 transition-all active:scale-95 self-start sm:self-auto"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>+ Split a New Bill</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {onSyncWithBank && (
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={isSyncing}
+              className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs font-bold transition-all disabled:opacity-50"
+              title="Audit and synchronize all split bills and settlements with your bank accounts"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync with Bank'}</span>
+            </button>
+          )}
+
+          <button
+            onClick={onOpenNewSplit}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold text-xs shadow-lg shadow-amber-500/20 transition-all active:scale-95"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>+ Split a New Bill</span>
+          </button>
+        </div>
       </div>
 
       {/* Google Pay Style Hero KPI Metrics Bar */}
@@ -350,10 +378,20 @@ export const SplitBillManager = ({
                         <Calendar className="w-3.5 h-3.5 text-slate-500" />
                         {new Date(bill.bill_date).toLocaleDateString()}
                       </span>
-                      <span>
-                        {isUserPayer
-                          ? `Debited from: ${bill.account_name || 'Bank'}`
-                          : `Paid by: ${bill.paid_by_name || 'Friend'}`}
+                      <span className="flex items-center gap-1">
+                        {isUserPayer ? (
+                          <>
+                            <span>Debited from: {bill.account_name || 'Bank'}</span>
+                            <span className="text-[10px] text-emerald-400 font-bold ml-1">✓ Synced</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Paid by: {bill.paid_by_name || 'Friend'}</span>
+                            {bill.is_my_share_paid && (
+                              <span className="text-[10px] text-emerald-400 font-bold ml-1">✓ Synced</span>
+                            )}
+                          </>
+                        )}
                       </span>
                     </div>
                   </div>

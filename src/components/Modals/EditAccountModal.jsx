@@ -5,6 +5,7 @@ import ConfirmModal from './ConfirmModal';
 export const EditAccountModal = ({ isOpen, onClose, onUpdate, onDelete, account }) => {
   const [name, setName] = useState('');
   const [type, setType] = useState('main');
+  const [balance, setBalance] = useState('');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -15,10 +16,20 @@ export const EditAccountModal = ({ isOpen, onClose, onUpdate, onDelete, account 
       setName(account.account_name || '');
       setType(account.account_type || 'main');
       setNotes(account.notes || '');
+      setBalance(account.balance !== undefined ? parseFloat(account.balance || 0).toFixed(2) : '');
     }
   }, [account]);
 
   if (!isOpen || !account) return null;
+
+  const initialBal = parseFloat(account.balance || 0);
+  const parsedBal = parseFloat(balance) || 0;
+  const delta = Math.round((parsedBal - initialBal) * 100) / 100;
+
+  const handleQuickAdjust = (diff) => {
+    const nextVal = Math.round((parsedBal + diff) * 100) / 100;
+    setBalance(nextVal.toFixed(2));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -29,6 +40,7 @@ export const EditAccountModal = ({ isOpen, onClose, onUpdate, onDelete, account 
       account_name: name.trim(),
       account_type: type,
       notes: notes.trim(),
+      balance: balance !== '' ? parsedBal : undefined,
     });
     setLoading(false);
     onClose();
@@ -90,13 +102,63 @@ export const EditAccountModal = ({ isOpen, onClose, onUpdate, onDelete, account 
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-              Current Balance
-            </label>
-            <div className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm font-mono-numbers text-slate-300">
-              {account.currency || '₹'}{parseFloat(account.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              <span className="text-[11px] text-slate-500 ml-2">(Use Transfer or Credit/Debit to change balance)</span>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-slate-300 uppercase">
+                Account Balance ({account.currency || '₹'})
+              </label>
+              {delta !== 0 && (
+                <span className={`text-[11px] font-bold ${delta > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  Delta: {delta > 0 ? `+₹${delta.toLocaleString('en-IN')}` : `-₹${Math.abs(delta).toLocaleString('en-IN')}`}
+                </span>
+              )}
             </div>
+
+            <input
+              type="number"
+              step="0.01"
+              required
+              autoComplete="off"
+              value={balance}
+              onChange={(e) => setBalance(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 font-mono-numbers text-base font-bold text-white focus:outline-none focus:border-indigo-500"
+            />
+
+            {/* Quick Adjustment Pills */}
+            <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[11px]">
+              <span className="text-slate-400">Quick adjust:</span>
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(100)}
+                className="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold transition-all cursor-pointer"
+                title="Add ₹100 shortage"
+              >
+                +₹100
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(500)}
+                className="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold transition-all cursor-pointer"
+              >
+                +₹500
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(-100)}
+                className="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold transition-all cursor-pointer"
+              >
+                -₹100
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(-500)}
+                className="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold transition-all cursor-pointer"
+              >
+                -₹500
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 mt-1.5">
+              Type your exact real bank balance or use quick adjust. Any difference will automatically be recorded as an adjustment in your ledger.
+            </p>
           </div>
 
           <div>
