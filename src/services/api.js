@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../Config';
+import { deepDecrypt } from '../utils/crypto';
 
 // Dynamic API Base URL from Config.jsx
 const API_BASE = `${(API_BASE_URL || 'http://localhost:5000').replace(/\/+$/, '')}/api`;
@@ -8,6 +9,21 @@ const api = axios.create({
   baseURL: API_BASE,
   timeout: 15000,
 });
+
+// Auto-decrypt any encrypted fields transparently
+api.interceptors.response.use(
+  async (response) => {
+    if (response && response.data) {
+      try {
+        response.data = await deepDecrypt(response.data);
+      } catch (e) {
+        console.warn('Response decryption notice:', e);
+      }
+    }
+    return response;
+  },
+  (error) => Promise.reject(error)
+);
 
 // Attach user id header automatically
 api.interceptors.request.use((config) => {
