@@ -69,6 +69,7 @@ export const cleanupDuplicateTransactionsApi = () => api.post('/transactions/cle
 export const getLoansApi = () => api.get('/loans');
 export const createLoanApi = (data) => api.post('/loans', data);
 export const repayLoanApi = (data) => api.post('/loans/repay', data);
+export const deleteRepaymentApi = (repaymentId) => api.delete(`/loans/repayments/${repaymentId}`);
 export const updateLoanApi = (id, data) => api.put(`/loans/${id}`, data);
 export const syncLoansWithBankApi = () => api.post('/loans/sync');
 export const deleteLoanApi = (id) => api.delete(`/loans/${id}`);
@@ -86,7 +87,7 @@ export const syncSplitWithBankApi = () => api.post('/split/sync');
 // Recurring Commitments & EMIs (RD, LIC, Loans, SIPs)
 export const getCommitmentsApi = () => api.get('/commitments');
 export const createCommitmentApi = (data) => api.post('/commitments', data);
-export const payCommitmentInstallmentApi = (id) => api.post(`/commitments/${id}/pay`);
+export const payCommitmentInstallmentApi = (id, data = {}) => api.post(`/commitments/${id}/pay`, data);
 export const deleteCommitmentApi = (id) => api.delete(`/commitments/${id}`);
 
 // Notifications
@@ -97,5 +98,11 @@ export const dismissNotificationApi = (id) => api.put(`/notifications/${id}/dism
 // Analytics
 export const getAnalyticsApi = (year, month, date) =>
   api.get('/analytics', { params: { year, month, date } });
+
+// Daily Spend Target & Carry-Forward
+export const getDailyTargetApi = (today) =>
+  api.get('/target', { params: { today } });
+export const saveDailyTargetApi = (data) =>
+  api.put('/target', data);
 
 export default api;

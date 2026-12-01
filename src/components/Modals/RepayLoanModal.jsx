@@ -1,21 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { X, ArrowDownLeft, ArrowUpRight, CheckCircle2, Loader2, CreditCard, ShieldCheck } from 'lucide-react';
+import { X, ArrowDownLeft, ArrowUpRight, CheckCircle2, Loader2, CreditCard, ShieldCheck, Tag } from 'lucide-react';
+import { getDefaultLoanCategoryId } from '../../utils/categoryDefaults';
 
-export const RepayLoanModal = ({ isOpen, onClose, onRepay, loan, accounts = [] }) => {
+export const RepayLoanModal = ({ isOpen, onClose, onRepay, loan, accounts = [], categories = [] }) => {
   const [accountId, setAccountId] = useState(accounts[0]?.id || '');
+  const [categoryId, setCategoryId] = useState('');
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setAmount('');
+    if (isOpen && loan) {
+      const rem = parseFloat(loan.remaining_amount ?? loan.original_amount ?? 0);
+      setAmount(rem > 0 ? rem.toString() : '');
       setNotes('');
-      if (accounts && accounts.length > 0) {
-        setAccountId(accounts[0].id);
-      }
+      setAccountId(loan.account_id ? String(loan.account_id) : (accounts[0]?.id ? String(accounts[0].id) : ''));
+      setCategoryId(getDefaultLoanCategoryId(categories, loan.direction, 'repay'));
     }
-  }, [isOpen, accounts]);
+  }, [isOpen, loan, accounts, categories]);
 
   if (!isOpen || !loan) return null;
 
@@ -25,6 +27,7 @@ export const RepayLoanModal = ({ isOpen, onClose, onRepay, loan, accounts = [] }
   const remaining = parseFloat(loan.remaining_amount || loan.original_amount);
   const selectedAcc = accounts.find((a) => a.id.toString() === accountId?.toString()) || accounts[0];
   const numAmount = parseFloat(amount) || 0;
+  const relevantCategories = categories.filter((c) => c.type === (isLent ? 'income' : 'expense'));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -34,7 +37,8 @@ export const RepayLoanModal = ({ isOpen, onClose, onRepay, loan, accounts = [] }
     try {
       await onRepay({
         loan_id: loan.id,
-        account_id: accountId || accounts[0]?.id,
+        account_id: accountId || loan.account_id || accounts[0]?.id,
+        category_id: categoryId ? parseInt(categoryId, 10) : null,
         amount: parseFloat(amount),
         notes: notes.trim(),
       });
@@ -136,23 +140,44 @@ export const RepayLoanModal = ({ isOpen, onClose, onRepay, loan, accounts = [] }
             />
           </div>
 
-          {/* Bank Account */}
-          <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{isLent ? 'Deposit Into Bank Account' : 'Deduct From Bank Account'}</span>
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id} className="bg-[#141829]">
-                  {a.account_name} (₹{parseFloat(a.balance || 0).toLocaleString('en-IN')})
-                </option>
-              ))}
-            </select>
+          {/* Bank Account & Category */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{isLent ? 'Deposit Into Bank' : 'Deduct From Bank'}</span>
+              </label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id} className="bg-[#141829]">
+                    {a.account_name} (₹{parseFloat(a.balance || 0).toLocaleString('en-IN')})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Ledger Category</span>
+              </label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+              >
+                <option value="" className="bg-[#141829]">Auto-Categorize</option>
+                {relevantCategories.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-[#141829]">
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Live Bank Balance Impact Preview */}

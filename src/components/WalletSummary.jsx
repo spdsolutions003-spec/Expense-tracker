@@ -19,6 +19,7 @@ export const WalletSummary = ({
   splitSummary = {},
   selectedAccountId = 'all',
   onSelectAccountId,
+  onNavigateTab,
   onOpenTransfer,
   onOpenAddAccount,
   onEditAccount,
@@ -63,11 +64,10 @@ export const WalletSummary = ({
         {/* 1. TOTAL COMBINED NET WORTH */}
         <div
           onClick={() => onSelectAccountId && onSelectAccountId('all')}
-          className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 cursor-pointer transition-all duration-300 border md:col-span-2 ${
-            isAllSelected
-              ? 'border-indigo-500/80 bg-gradient-to-br from-[#1e1b4b] via-[#17133b] to-[#0f1123] shadow-2xl shadow-indigo-500/20 scale-[1.005]'
-              : 'border-white/10 bg-[#12162b]/80 hover:border-white/20'
-          }`}
+          className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 cursor-pointer transition-all duration-300 border md:col-span-2 ${isAllSelected
+            ? 'border-indigo-500/80 bg-gradient-to-br from-[#1e1b4b] via-[#17133b] to-[#0f1123] shadow-2xl shadow-indigo-500/20 scale-[1.005]'
+            : 'border-white/10 bg-[#12162b]/80 hover:border-white/20'
+            }`}
         >
           <div className="absolute -top-12 -right-12 w-44 h-44 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="flex items-center justify-between">
@@ -78,11 +78,6 @@ export const WalletSummary = ({
               <div>
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-bold text-indigo-300 uppercase tracking-wider">Total Net Worth</p>
-                  {isAllSelected && (
-                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-500/40">
-                      All Banks Selected
-                    </span>
-                  )}
                 </div>
                 <p className="text-[11px] text-slate-400">Combined balance across your bank accounts (Click to view all)</p>
               </div>
@@ -142,7 +137,11 @@ export const WalletSummary = ({
             </div>
 
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 text-xs">
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('loans')}
+                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/5 hover:bg-indigo-500/15 border border-white/5 hover:border-indigo-500/30 text-xs transition-all cursor-pointer"
+              >
                 <span className="text-slate-300 flex items-center gap-1.5">
                   <HandHeart className="w-3.5 h-3.5 text-indigo-400" />
                   <span>Lent to Friends:</span>
@@ -150,9 +149,13 @@ export const WalletSummary = ({
                 <span className="font-bold text-indigo-300 font-mono-numbers">
                   {currency}{(loanSummary.totalPending || 0).toLocaleString('en-IN')}
                 </span>
-              </div>
+              </button>
 
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 text-xs">
+              <button
+                type="button"
+                onClick={() => onNavigateTab && onNavigateTab('split')}
+                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/5 hover:bg-amber-500/15 border border-white/5 hover:border-amber-500/30 text-xs transition-all cursor-pointer"
+              >
                 <span className="text-slate-300 flex items-center gap-1.5">
                   <Split className="w-3.5 h-3.5 text-amber-400" />
                   <span>Party Outing Splits:</span>
@@ -160,7 +163,7 @@ export const WalletSummary = ({
                 <span className="font-bold text-amber-300 font-mono-numbers">
                   {currency}{(splitSummary.totalOwedToMe || 0).toLocaleString('en-IN')}
                 </span>
-              </div>
+              </button>
             </div>
           </div>
 
@@ -226,19 +229,17 @@ export const WalletSummary = ({
               <div
                 key={acc.id}
                 onClick={() => onSelectAccountId && onSelectAccountId(isSelected ? 'all' : acc.id.toString())}
-                className={`group relative p-4 rounded-2xl border transition-all shadow-md cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? 'border-indigo-500 bg-indigo-950/40 ring-2 ring-indigo-500 shadow-indigo-500/20 scale-[1.01]'
-                    : 'border-white/10 bg-[#141829] hover:border-indigo-500/40 hover:bg-white/[0.04]'
-                }`}
+                className={`group relative p-4 rounded-2xl border transition-all shadow-md cursor-pointer flex flex-col justify-between ${isSelected
+                  ? 'border-indigo-500 bg-indigo-950/40 ring-2 ring-indigo-500 shadow-indigo-500/20 scale-[1.01]'
+                  : 'border-white/10 bg-[#141829] hover:border-indigo-500/40 hover:bg-white/[0.04]'
+                  }`}
               >
                 <div>
                   {/* Top Row: Name + Edit Pencil */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 truncate">
-                      <div className={`p-2 rounded-xl flex-shrink-0 ${
-                        isSelected ? 'bg-indigo-500 text-white' : 'bg-indigo-500/20 text-indigo-400'
-                      }`}>
+                      <div className={`p-2 rounded-xl flex-shrink-0 ${isSelected ? 'bg-indigo-500 text-white' : 'bg-indigo-500/20 text-indigo-400'
+                        }`}>
                         <CreditCard className="w-4 h-4" />
                       </div>
 

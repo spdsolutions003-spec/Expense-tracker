@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   getAccountsApi,
@@ -14,6 +14,7 @@ import {
   getLoansApi,
   createLoanApi,
   repayLoanApi,
+  deleteRepaymentApi,
   updateLoanApi,
   syncLoansWithBankApi,
   deleteLoanApi,
@@ -36,7 +37,10 @@ import {
   markNotificationReadApi,
   dismissNotificationApi,
   getAnalyticsApi,
+  getDailyTargetApi,
+  saveDailyTargetApi,
 } from '../services/api';
+import { getTodayDate } from '../utils/date';
 
 import { AuthScreen } from '../components/AuthScreen';
 import { Navbar } from '../components/Navbar';
@@ -60,6 +64,9 @@ import { NotificationsDrawer } from '../components/Modals/NotificationsDrawer';
 import { AuthModal } from '../components/Modals/AuthModal';
 import { AddAccountModal } from '../components/Modals/AddAccountModal';
 import { EditAccountModal } from '../components/Modals/EditAccountModal';
+import { DailyTargetModal } from '../components/Modals/DailyTargetModal';
+import { TargetReactionModal } from '../components/Modals/TargetReactionModal';
+import { DailyTargetBanner } from '../components/DailyTargetBanner';
 
 import {
   Wallet,
@@ -68,13 +75,29 @@ import {
   CalendarClock,
   BarChart3,
   Loader2,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 
 export const Dashboard = () => {
   const { user, isReady } = useAuth();
 
-  // Active Tab: 'overview' | 'loans' | 'split' | 'analytics'
+  // Active Tab: 'overview' | 'loans' | 'split' | 'commitments' | 'analytics'
   const [activeTab, setActiveTab] = useState('overview');
+  const tabContentRef = useRef(null);
+
+  const navigateToTab = (tab, scrollToContent = false) => {
+    setActiveTab(tab);
+    if (scrollToContent) {
+      setTimeout(() => {
+        if (tab === 'analytics') {
+          tabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+    }
+  };
 
   // Core Data States
   const [accountsSummary, setAccountsSummary] = useState({});
@@ -114,6 +137,11 @@ export const Dashboard = () => {
   const [repayTargetLoan, setRepayTargetLoan] = useState(null);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [authModalState, setAuthModalState] = useState({ isOpen: false, mode: 'login' });
+  const [dailyTarget, setDailyTarget] = useState(null);
+  const [isTargetModalOpen, setIsTargetModalOpen] = useState(false);
+  const [isReactionModalOpen, setIsReactionModalOpen] = useState(false);
+  const [targetAlertBanner, setTargetAlertBanner] = useState(null);
+  const hasShownLaunchReactionRef = useRef(false);
 
   // Existing friends list for GPay-style autocomplete and 1-tap select
   const existingFriends = useMemo(() => {
@@ -137,7 +165,7 @@ export const Dashboard = () => {
   }, [splitSummary.friendBalances, splitBills]);
 
   // Master Data Refresh (High-Speed Parallel Fan-Out)
-  const loadAllData = useCallback(async () => {
+  const loadAllData = useCallback(async (checkLimitAlert = false) => {
     if (!user?.id) return;
 
     try {
@@ -146,7 +174,7 @@ export const Dashboard = () => {
         params.account_id = selectedAccountId;
       }
 
-      const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes, transRes] = await Promise.all([
+      const [accRes, catRes, loanRes, splitRes, commitRes, notifRes, analyticsRes, transRes, targetRes] = await Promise.all([
         getAccountsApi(),
         getCategoriesApi(),
         getLoansApi(),
@@ -155,6 +183,7 @@ export const Dashboard = () => {
         getNotificationsApi(),
         getAnalyticsApi(selectedYear, selectedMonth, selectedDate),
         getTransactionsApi(params),
+        getDailyTargetApi(getTodayDate()).catch(() => null),
       ]);
 
       if (accRes.data.success) {
@@ -193,13 +222,26 @@ export const Dashboard = () => {
       if (transRes.data.success) {
         setTransactions(transRes.data.transactions || []);
       }
+
+      if (targetRes?.data?.success) {
+        const t = targetRes.data.target;
+        setDailyTarget(t);
+        if (!hasShownLaunchReactionRef.current && t?.isActive && t?.dailyAmount > 0 && !t?.isExpired) {
+          hasShownLaunchReactionRef.current = true;
+          setIsReactionModalOpen(true);
+        }
+        if (checkLimitAlert && t?.isActive && (t.isLimitReached || t.isExceeded)) {
+          setTargetAlertBanner(t.statusMessage);
+        }
+      }
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     }
   }, [user?.id]);
 
-  // Initial mount load
+  // Initial mount load (reset reaction flag on user switch so app-open reaction shows first)
   useEffect(() => {
+    hasShownLaunchReactionRef.current = false;
     if (user?.id) {
       loadAllData();
     }
@@ -276,18 +318,19 @@ export const Dashboard = () => {
     }
   };
 
-  // Lightweight fast sync for accounts, transactions & analytics
-  const refreshTransactionsAndAccounts = useCallback(async () => {
+  // Lightweight fast sync for accounts, transactions, analytics & daily target
+  const refreshTransactionsAndAccounts = useCallback(async (checkLimitAlert = false) => {
     try {
       const params = {};
       if (selectedAccountId && selectedAccountId !== 'all') {
         params.account_id = selectedAccountId;
       }
 
-      const [accRes, transRes, analyticsRes] = await Promise.all([
+      const [accRes, transRes, analyticsRes, targetRes] = await Promise.all([
         getAccountsApi(),
         getTransactionsApi(params),
         getAnalyticsApi(selectedYear, selectedMonth),
+        getDailyTargetApi(getTodayDate()).catch(() => null),
       ]);
 
       if (accRes.data.success) {
@@ -300,20 +343,41 @@ export const Dashboard = () => {
       if (analyticsRes.data.success) {
         setAnalyticsData(analyticsRes.data);
       }
+      if (targetRes?.data?.success) {
+        const t = targetRes.data.target;
+        setDailyTarget(t);
+        if (checkLimitAlert && t?.isActive && (t.isLimitReached || t.isExceeded)) {
+          setTargetAlertBanner(t.statusMessage);
+        }
+      }
     } catch (e) {
       console.error('Fast refresh failed:', e);
     }
   }, [accounts, selectedAccountId, selectedYear, selectedMonth]);
 
+  // Save daily target settings
+  const handleSaveDailyTarget = async (data) => {
+    const res = await saveDailyTargetApi(data);
+    if (res?.data?.success) {
+      const t = res.data.target;
+      setDailyTarget(t);
+      if (t?.isActive && (t.isLimitReached || t.isExceeded)) {
+        setTargetAlertBanner(t.statusMessage);
+      } else {
+        setTargetAlertBanner(null);
+      }
+    }
+  };
+
   // Transaction handlers with high-speed targeted refreshes
   const handleAddIncome = async (data) => {
     await addIncomeApi(data);
-    await refreshTransactionsAndAccounts();
+    await refreshTransactionsAndAccounts(false);
   };
 
   const handleAddExpense = async (data) => {
     await addExpenseApi(data);
-    await refreshTransactionsAndAccounts();
+    await refreshTransactionsAndAccounts(true);
   };
 
   const handleTransfer = async (data) => {
@@ -330,6 +394,36 @@ export const Dashboard = () => {
   const handleRepayLoan = async (data) => {
     await repayLoanApi(data);
     await loadAllData();
+  };
+
+  const handleQuickToggleSettleLoan = async (loan) => {
+    const remaining = parseFloat(loan.remaining_amount ?? loan.original_amount ?? 0);
+    if (!loan?.id || remaining <= 0) return;
+    try {
+      await repayLoanApi({
+        loan_id: loan.id,
+        account_id: loan.account_id || accounts[0]?.id,
+        amount: remaining,
+        notes:
+          loan.direction === 'safekeeping'
+            ? 'Returned back via checklist'
+            : loan.direction === 'lent'
+            ? 'Got back via checklist'
+            : 'Paid back via checklist',
+      });
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to mark checklist item');
+    }
+  };
+
+  const handleUndoLoanRepayment = async (repaymentId) => {
+    try {
+      await deleteRepaymentApi(repaymentId);
+      await loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to uncheck checklist entry');
+    }
   };
 
   const handleUpdateLoan = async (id, data) => {
@@ -366,9 +460,9 @@ export const Dashboard = () => {
     await loadAllData();
   };
 
-  const handlePayCommitmentInstallment = async (id) => {
-    await payCommitmentInstallmentApi(id);
-    await loadAllData();
+  const handlePayCommitmentInstallment = async (id, data = {}) => {
+    await payCommitmentInstallmentApi(id, data);
+    await loadAllData(true);
   };
 
   const handleDeleteCommitment = async (id) => {
@@ -381,7 +475,7 @@ export const Dashboard = () => {
   // Split Bills
   const handleCreateSplit = async (data) => {
     await createSplitBillApi(data);
-    await loadAllData();
+    await loadAllData(true);
   };
 
   const handleToggleSplitPayment = async (participantId, isPaid, receivingAccountId, notes) => {
@@ -435,7 +529,7 @@ export const Dashboard = () => {
   const handleUpdateTransaction = async (id, data) => {
     try {
       await updateTransactionApi(id, data);
-      await loadAllData();
+      await loadAllData(true);
     } catch (e) {
       console.error('Failed to update transaction:', e);
     }
@@ -529,17 +623,37 @@ export const Dashboard = () => {
         onOpenLoan={() => setIsNewLoanOpen(true)}
         onOpenSplit={() => setIsNewSplitOpen(true)}
         onOpenCommitment={() => setIsNewCommitmentOpen(true)}
+        onOpenTarget={() => setIsTargetModalOpen(true)}
+        dailyTarget={dailyTarget}
         onOpenAddAccount={() => setIsAddAccountOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         onOpenAuth={(mode) => setAuthModalState({ isOpen: true, mode })}
+        onNavigateTab={(tab) => navigateToTab(tab, true)}
         unreadCount={unreadNotifications}
       />
+
+      {/* Live Daily Max Spend Limit Alert Toast */}
+      {targetAlertBanner && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-lg rounded-2xl bg-rose-950/95 border border-rose-500/60 px-4 py-3 shadow-2xl shadow-rose-950/70 flex items-center justify-between gap-3 animate-in slide-in-from-top-4 backdrop-blur-xl">
+          <div className="flex items-center gap-2.5 text-xs font-bold text-rose-100">
+            <span className="text-xl leading-none flex-shrink-0 animate-bounce" role="img" aria-label="cry">😭</span>
+            <span>{targetAlertBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTargetAlertBanner(null)}
+            className="p-1 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 flex-shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Main Content (with pb-28 for mobile bottom navigation clearance) */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 pb-28 lg:pb-8">
 
-        {/* Welcome & Desktop Tab Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Welcome & Responsive Tab Selector (Mobile + Desktop) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
               <span>Hi, {user.full_name || user.username}!</span>
@@ -550,11 +664,11 @@ export const Dashboard = () => {
             </p>
           </div>
 
-          {/* Desktop Navigation Tabs */}
+          {/* Desktop Navigation Tabs (Mobile uses clean sticky bottom bar) */}
           <div className="hidden lg:flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#141829] border border-white/10">
             <button
-              onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'overview'
+              onClick={() => navigateToTab('overview', false)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${activeTab === 'overview'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
@@ -564,8 +678,8 @@ export const Dashboard = () => {
             </button>
 
             <button
-              onClick={() => setActiveTab('loans')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'loans'
+              onClick={() => navigateToTab('loans', true)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${activeTab === 'loans'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
@@ -575,8 +689,8 @@ export const Dashboard = () => {
             </button>
 
             <button
-              onClick={() => setActiveTab('split')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'split'
+              onClick={() => navigateToTab('split', true)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${activeTab === 'split'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
@@ -586,8 +700,8 @@ export const Dashboard = () => {
             </button>
 
             <button
-              onClick={() => setActiveTab('commitments')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'commitments'
+              onClick={() => navigateToTab('commitments', true)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${activeTab === 'commitments'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
@@ -597,8 +711,8 @@ export const Dashboard = () => {
             </button>
 
             <button
-              onClick={() => setActiveTab('analytics')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'analytics'
+              onClick={() => navigateToTab('analytics', true)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${activeTab === 'analytics'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
@@ -609,22 +723,31 @@ export const Dashboard = () => {
           </div>
         </div>
 
-        {/* Hero Wallet Summary with Bank Accounts List & Rename actions */}
-        <WalletSummary
-          summary={accountsSummary}
-          accounts={accounts}
-          loanSummary={loanSummary}
-          splitSummary={splitSummary}
-          selectedAccountId={selectedAccountId}
-          onSelectAccountId={(id) => setSelectedAccountId(id)}
-          onOpenTransfer={() => setIsTransferOpen(true)}
-          onOpenAddAccount={() => setIsAddAccountOpen(true)}
-          onEditAccount={(acc) => setEditingAccount(acc)}
-        />
+        {/* Hero Wallet Summary with Bank Accounts List (Shown only on Overview & Ledger and Analytics) */}
+        {(activeTab === 'overview' || activeTab === 'analytics') && (
+          <WalletSummary
+            summary={accountsSummary}
+            accounts={accounts}
+            loanSummary={loanSummary}
+            splitSummary={splitSummary}
+            selectedAccountId={selectedAccountId}
+            onSelectAccountId={(id) => setSelectedAccountId(id)}
+            onNavigateTab={(tab) => navigateToTab(tab, true)}
+            onOpenTransfer={() => setIsTransferOpen(true)}
+            onOpenAddAccount={() => setIsAddAccountOpen(true)}
+            onEditAccount={(acc) => setEditingAccount(acc)}
+          />
+        )}
 
+        <div ref={tabContentRef} className="scroll-mt-24 space-y-6">
         {/* Tab 1: Overview & Ledger */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
+            <DailyTargetBanner
+              target={dailyTarget}
+              onOpenTargetModal={() => setIsTargetModalOpen(true)}
+              onOpenReaction={() => setIsReactionModalOpen(true)}
+            />
             <TransactionsTable
               transactions={transactions}
               accounts={accounts}
@@ -650,6 +773,8 @@ export const Dashboard = () => {
               setIsNewLoanOpen(true);
             }}
             onOpenRepayLoan={(loan) => setRepayTargetLoan(loan)}
+            onQuickToggleSettle={handleQuickToggleSettleLoan}
+            onUndoRepayment={handleUndoLoanRepayment}
             onSyncWithBank={handleSyncLoans}
             onEditLoan={(loan) => setEditingLoan(loan)}
             onDeleteLoan={handleDeleteLoan}
@@ -678,6 +803,7 @@ export const Dashboard = () => {
             commitments={commitments}
             summary={commitmentsSummary}
             accounts={accounts}
+            categories={categories}
             onOpenNewCommitment={() => setIsNewCommitmentOpen(true)}
             onPayInstallment={handlePayCommitmentInstallment}
             onDeleteCommitment={handleDeleteCommitment}
@@ -686,23 +812,31 @@ export const Dashboard = () => {
 
         {/* Tab 5: Monthly & Yearly Deep-Dive Analytics */}
         {activeTab === 'analytics' && (
-          <AnalyticsView
-            analyticsData={analyticsData}
-            selectedYear={selectedYear}
-            selectedMonth={selectedMonth}
-            selectedDate={selectedDate}
-            onChangeYear={setSelectedYear}
-            onChangeMonth={setSelectedMonth}
-            onChangeDate={setSelectedDate}
-          />
+          <div className="space-y-6">
+            <DailyTargetBanner
+              target={dailyTarget}
+              onOpenTargetModal={() => setIsTargetModalOpen(true)}
+              onOpenReaction={() => setIsReactionModalOpen(true)}
+            />
+            <AnalyticsView
+              analyticsData={analyticsData}
+              selectedYear={selectedYear}
+              selectedMonth={selectedMonth}
+              selectedDate={selectedDate}
+              onChangeYear={setSelectedYear}
+              onChangeMonth={setSelectedMonth}
+              onChangeDate={setSelectedDate}
+            />
+          </div>
         )}
+        </div>
 
       </main>
 
       {/* Mobile Sticky Bottom Navigation with central floating action button */}
       <MobileBottomNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tab) => navigateToTab(tab, true)}
         loanCount={loans.filter((l) => l.status !== 'settled').length}
         splitCount={splitBills.filter((b) => b.status !== 'settled').length}
         commitmentsCount={commitmentsSummary?.pendingDueCount || 0}
@@ -712,6 +846,7 @@ export const Dashboard = () => {
         onOpenLoan={() => setIsNewLoanOpen(true)}
         onOpenSplit={() => setIsNewSplitOpen(true)}
         onOpenCommitment={() => setIsNewCommitmentOpen(true)}
+        onOpenTarget={() => setIsTargetModalOpen(true)}
         onOpenAddAccount={() => setIsAddAccountOpen(true)}
       />
 
@@ -747,6 +882,7 @@ export const Dashboard = () => {
         onClose={() => setIsNewLoanOpen(false)}
         onAdd={handleCreateLoan}
         accounts={accounts}
+        categories={categories}
         initialDirection={loanDirection}
       />
 
@@ -771,6 +907,7 @@ export const Dashboard = () => {
         onClose={() => setIsNewCommitmentOpen(false)}
         onAdd={handleCreateCommitment}
         accounts={accounts}
+        categories={categories}
       />
 
       <RepayLoanModal
@@ -779,6 +916,7 @@ export const Dashboard = () => {
         onRepay={handleRepayLoan}
         loan={repayTargetLoan}
         accounts={accounts}
+        categories={categories}
       />
 
       <NotificationsDrawer
@@ -809,6 +947,21 @@ export const Dashboard = () => {
         isOpen={authModalState.isOpen}
         onClose={() => setAuthModalState({ isOpen: false, mode: 'login' })}
         initialMode={authModalState.mode}
+      />
+
+      <DailyTargetModal
+        isOpen={isTargetModalOpen}
+        onClose={() => setIsTargetModalOpen(false)}
+        onSave={handleSaveDailyTarget}
+        target={dailyTarget}
+        categories={categories}
+      />
+
+      <TargetReactionModal
+        isOpen={isReactionModalOpen}
+        onClose={() => setIsReactionModalOpen(false)}
+        onEditTarget={() => setIsTargetModalOpen(true)}
+        target={dailyTarget}
       />
 
       {/* Modern Desktop Footer */}

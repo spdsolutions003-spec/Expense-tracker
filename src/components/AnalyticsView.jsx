@@ -463,7 +463,7 @@ export const AnalyticsView = ({
                   Day Income
                 </span>
                 <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
-                  <ArrowUpRight className="w-4 h-4" />
+                  <ArrowDownRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-emerald-300 font-mono-numbers">
@@ -479,7 +479,7 @@ export const AnalyticsView = ({
                   Day Expenses
                 </span>
                 <div className="p-1.5 rounded-lg bg-rose-500/20 text-rose-400">
-                  <ArrowDownRight className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-rose-300 font-mono-numbers">
@@ -747,7 +747,7 @@ export const AnalyticsView = ({
                   Total Income
                 </span>
                 <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
-                  <ArrowUpRight className="w-4 h-4" />
+                  <ArrowDownRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-emerald-300 font-mono-numbers">
@@ -763,7 +763,7 @@ export const AnalyticsView = ({
                   Total Expenses
                 </span>
                 <div className="p-1.5 rounded-lg bg-rose-500/20 text-rose-400">
-                  <ArrowDownRight className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-rose-300 font-mono-numbers">
@@ -1014,7 +1014,7 @@ export const AnalyticsView = ({
                   Total Annual Income
                 </span>
                 <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
-                  <ArrowUpRight className="w-4 h-4" />
+                  <ArrowDownRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-emerald-300 font-mono-numbers">
@@ -1030,7 +1030,7 @@ export const AnalyticsView = ({
                   Total Annual Outflows
                 </span>
                 <div className="p-1.5 rounded-lg bg-rose-500/20 text-rose-400">
-                  <ArrowDownRight className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" />
                 </div>
               </div>
               <p className="text-xl sm:text-2xl font-black text-rose-300 font-mono-numbers">

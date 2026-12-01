@@ -18,13 +18,18 @@ import {
   Trash2,
   Edit3,
   Loader2,
+  CheckSquare,
+  RotateCcw,
 } from 'lucide-react';
+import ConfirmModal from './Modals/ConfirmModal';
 
 export const HelpingHandManager = ({
   loans = [],
   summary = {},
   onOpenNewLoan,
   onOpenRepayLoan,
+  onQuickToggleSettle,
+  onUndoRepayment,
   onSyncWithBank,
   onEditLoan,
   onDeleteLoan,
@@ -32,6 +37,8 @@ export const HelpingHandManager = ({
   const [filterDirection, setFilterDirection] = useState('all'); // 'all' | 'lent' | 'safekeeping' | 'borrowed'
   const [isSyncing, setIsSyncing] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
+  const [undoTarget, setUndoTarget] = useState(null);
   const currency = '₹';
 
   const filteredLoans = loans.filter((l) => {
@@ -61,6 +68,16 @@ export const HelpingHandManager = ({
       await onDeleteLoan(loan.id);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleQuickChecklistToggle = async (loan) => {
+    if (!onQuickToggleSettle || togglingId) return;
+    setTogglingId(loan.id);
+    try {
+      await onQuickToggleSettle(loan);
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -449,32 +466,161 @@ export const HelpingHandManager = ({
                   </div>
                 </div>
 
-                {/* Repay / Return Action Button */}
+                {/* Interactive Return / Paid Back / Got Back Checklist */}
+                <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                    <CheckSquare className="w-3 h-3 text-indigo-400" />
+                    <span>
+                      {isSafekeeping
+                        ? 'Locker Return Checklist'
+                        : isLent
+                        ? 'Got-Back Collection Checklist'
+                        : 'Pay-Back Checklist'}
+                    </span>
+                  </p>
+
+                  {/* Pending full/remaining checkbox row */}
+                  {!isSettled && remaining > 0 && (
+                    <button
+                      type="button"
+                      disabled={togglingId === loan.id}
+                      onClick={() => handleQuickChecklistToggle(loan)}
+                      className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
+                        isSafekeeping
+                          ? 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20'
+                          : isLent
+                          ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20'
+                          : 'border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20'
+                      } disabled:opacity-60`}
+                      title="Tick to mark full remaining amount settled & log bank transaction"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {togglingId === loan.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-amber-300 flex-shrink-0" />
+                        ) : (
+                          <div
+                            className={`w-4 h-4 rounded border-2 flex-shrink-0 ${
+                              isSafekeeping
+                                ? 'border-amber-400'
+                                : isLent
+                                ? 'border-emerald-400'
+                                : 'border-rose-400'
+                            }`}
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            {isSafekeeping
+                              ? `Returned back to ${loan.person_name}`
+                              : isLent
+                              ? `Got back from ${loan.person_name}`
+                              : `Paid back to ${loan.person_name}`}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            Tap to check & record in {loan.account_name || 'Bank'} ledger
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-black font-mono-numbers text-white flex-shrink-0">
+                        {currency}{remaining.toLocaleString('en-IN')}
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Checked / Completed Repayment History Rows */}
+                  {loan.repayments && loan.repayments.length > 0 && (
+                    <div className="space-y-1.5">
+                      {loan.repayments.map((rep) => (
+                        <div
+                          key={rep.id}
+                          className="flex items-center justify-between gap-2 p-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs"
+                        >
+                          <button
+                            type="button"
+                            disabled={togglingId === rep.id}
+                            onClick={() => onUndoRepayment && setUndoTarget({ rep, loan })}
+                            className="flex items-center gap-2 min-w-0 text-left flex-1 cursor-pointer group"
+                            title="Tap to uncheck and reverse this transaction"
+                          >
+                            {togglingId === rep.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin text-emerald-400 flex-shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 group-hover:scale-110 transition-transform" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold text-emerald-300 truncate">
+                                {isSafekeeping
+                                  ? 'Returned to friend'
+                                  : isLent
+                                  ? 'Got back'
+                                  : 'Paid back'}{' '}
+                                • {currency}{parseFloat(rep.amount || 0).toLocaleString('en-IN')}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {rep.account_name || loan.account_name || 'Bank'} •{' '}
+                                {rep.payment_date ? new Date(rep.payment_date).toLocaleDateString() : 'Recorded'}
+                              </p>
+                            </div>
+                          </button>
+
+                          {onUndoRepayment && (
+                            <button
+                              type="button"
+                              onClick={() => setUndoTarget({ rep, loan })}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer flex-shrink-0"
+                              title="Uncheck & remove transaction"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Legacy settled fallback when no repayment row exists */}
+                  {isSettled && (!loan.repayments || loan.repayments.length === 0) && (
+                    <div className="flex items-center justify-between p-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs">
+                      <span className="flex items-center gap-2 font-bold text-emerald-300">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <span>
+                          {isSafekeeping
+                            ? `Returned ${currency}${original.toLocaleString('en-IN')} to ${loan.person_name}`
+                            : isLent
+                            ? `Got back ${currency}${original.toLocaleString('en-IN')}`
+                            : `Paid back ${currency}${original.toLocaleString('en-IN')}`}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Partial / Custom Bank & Category Action Button */}
                 {!isSettled && (
                   <button
                     onClick={() => onOpenRepayLoan(loan)}
-                    className={`w-full mt-3 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
+                    className={`w-full mt-2.5 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
                       isSafekeeping
-                        ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
+                        ? 'bg-white/5 hover:bg-amber-500/15 border-white/10 hover:border-amber-500/30 text-amber-300'
                         : isLent
-                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-300'
-                        : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30 text-rose-300'
+                        ? 'bg-white/5 hover:bg-emerald-500/15 border-white/10 hover:border-emerald-500/30 text-emerald-300'
+                        : 'bg-white/5 hover:bg-rose-500/15 border-white/10 hover:border-rose-500/30 text-rose-300'
                     }`}
                   >
                     {isSafekeeping ? (
                       <>
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Send Funds Back to {loan.person_name}</span>
+                        <span>Partial Return / Choose Bank & Category</span>
                       </>
                     ) : isLent ? (
                       <>
                         <ArrowDownLeft className="w-3.5 h-3.5" />
-                        <span>Record Money Received Back</span>
+                        <span>Partial Collection / Choose Bank</span>
                       </>
                     ) : (
                       <>
                         <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>Record Money Returned / Paid Back</span>
+                        <span>Partial Pay Back / Choose Bank</span>
                       </>
                     )}
                   </button>
@@ -484,6 +630,29 @@ export const HelpingHandManager = ({
           })}
         </div>
       )}
+
+      {/* Undo Checklist Repayment Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(undoTarget)}
+        onClose={() => {
+          if (!togglingId) setUndoTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!undoTarget || !onUndoRepayment || togglingId) return;
+          try {
+            setTogglingId(undoTarget.rep.id);
+            await onUndoRepayment(undoTarget.rep.id);
+            setUndoTarget(null);
+          } finally {
+            setTogglingId(null);
+          }
+        }}
+        title="Uncheck Checklist Entry"
+        message={`Uncheck ₹${parseFloat(undoTarget?.rep?.amount || 0).toLocaleString('en-IN')} with ${undoTarget?.loan?.person_name}? Its transaction will be removed from your ledger and your bank balance will be re-synced.`}
+        confirmText="Yes, Uncheck & Reverse"
+        variant="danger"
+        loading={Boolean(togglingId)}
+      />
 
     </div>
   );

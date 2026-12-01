@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Building2,
   Plus,
+  Target,
 } from 'lucide-react';
 
 export const Navbar = ({
@@ -24,13 +25,17 @@ export const Navbar = ({
   onOpenLoan,
   onOpenSplit,
   onOpenCommitment,
+  onOpenTarget,
+  dailyTarget,
   onOpenAddAccount,
   onOpenNotifications,
   onOpenAuth,
+  onNavigateTab,
   unreadCount = 0,
 }) => {
   const { user, allUsers, switchUser, logout } = useAuth();
   const [userDropdown, setUserDropdown] = useState(false);
+  const isTargetLimitHit = Boolean(dailyTarget?.isActive && (dailyTarget?.isLimitReached || dailyTarget?.isExceeded));
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c0f1d]/95 backdrop-blur-xl">
@@ -52,9 +57,6 @@ export const Navbar = ({
                   MAX
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-400 font-medium hidden sm:block">
-                Smart Wealth, Vault & Split Engine
-              </p>
             </div>
           </div>
 
@@ -107,10 +109,43 @@ export const Navbar = ({
               <CalendarClock className="w-4 h-4 text-orange-400" />
               <span>RD & EMIs</span>
             </button>
+
+            {onOpenTarget && (
+              <button
+                onClick={onOpenTarget}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-xs transition-all hover:scale-105 active:scale-95 border cursor-pointer ${isTargetLimitHit
+                  ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/45 animate-pulse'
+                  : 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                  }`}
+                title="Set daily spend target & rollover limit"
+              >
+                <Target className={`w-4 h-4 ${isTargetLimitHit ? 'text-rose-400' : 'text-cyan-400'}`} />
+                <span>
+                  {dailyTarget?.isActive
+                    ? isTargetLimitHit
+                      ? 'Limit Hit!'
+                      : `Target ₹${Math.max(0, Math.round(dailyTarget.remainingToday || 0)).toLocaleString('en-IN')}`
+                    : 'Target'}
+                </span>
+              </button>
+            )}
           </div>
 
-          {/* Right Controls: Add Bank + Notification Bell + User Switcher */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Right Controls: Mobile Target + Notification Bell + User Switcher */}
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            {onOpenTarget && (
+              <button
+                onClick={onOpenTarget}
+                className={`lg:hidden flex items-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-bold active:scale-95 transition-all cursor-pointer ${isTargetLimitHit
+                  ? 'bg-rose-500/20 border-rose-500/45 text-rose-200 animate-pulse'
+                  : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-300'
+                  }`}
+                title="Daily Spend Target"
+              >
+                <Target className={`w-4 h-4 ${isTargetLimitHit ? 'text-rose-400' : 'text-cyan-400'}`} />
+                <span>Target</span>
+              </button>
+            )}
 
             {/* Notification Bell */}
             <button

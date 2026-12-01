@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ArrowUpRight, PlusCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { X, ArrowDownRight, PlusCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { getTodayDate } from '../../utils/date';
 
 export const IncomeModal = ({ isOpen, onClose, onAdd, onOpenAddAccount, accounts = [], categories = [] }) => {
@@ -66,7 +66,7 @@ export const IncomeModal = ({ isOpen, onClose, onAdd, onOpenAddAccount, accounts
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-              <ArrowUpRight className="w-5 h-5" />
+              <ArrowDownRight className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-extrabold text-white text-base">Add Credit (Income)</h3>

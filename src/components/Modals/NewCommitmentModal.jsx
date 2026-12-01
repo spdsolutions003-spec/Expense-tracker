@@ -11,11 +11,14 @@ import {
   Calendar,
   Check,
   Loader2,
+  Tag,
 } from 'lucide-react';
+import { getDefaultCommitmentCategoryId } from '../../utils/categoryDefaults';
 
-export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [] }) => {
+export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [], categories = [] }) => {
   const [title, setTitle] = useState('');
   const [type, setType] = useState('rd');
+  const [categoryId, setCategoryId] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState('monthly');
   const [yearlyMonth, setYearlyMonth] = useState(new Date().getMonth() + 1); // 1-12
@@ -33,6 +36,7 @@ export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [] }) =>
     if (isOpen) {
       setTitle('');
       setType('rd');
+      setCategoryId(getDefaultCommitmentCategoryId(categories, 'rd'));
       setAmount('');
       setFrequency('monthly');
       setYearlyMonth(new Date().getMonth() + 1);
@@ -47,12 +51,15 @@ export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [] }) =>
         setAccountId(accounts[0].id);
       }
     }
-  }, [isOpen, accounts]);
+  }, [isOpen, accounts, categories]);
 
   if (!isOpen) return null;
 
+  const expenseCategories = categories.filter((c) => c.type === 'expense');
+
   const handleTypeSelect = (selectedType) => {
     setType(selectedType);
+    setCategoryId(getDefaultCommitmentCategoryId(categories, selectedType));
     if (selectedType === 'sip') setInterestRate(12.0);
     else if (selectedType === 'rd') setInterestRate(7.1);
     else if (selectedType === 'lic') {
@@ -147,6 +154,7 @@ export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [] }) =>
     await onAdd({
       title: title.trim(),
       type,
+      category_id: categoryId ? parseInt(categoryId, 10) : null,
       amount: parseFloat(amount),
       frequency,
       due_day: parseInt(dueDay, 10) || 5,
@@ -268,6 +276,26 @@ export const NewCommitmentModal = ({ isOpen, onClose, onAdd, accounts = [] }) =>
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* 2B. Transaction Category for Every Paid Due */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-amber-400" />
+              <span>Debit Transaction Category (Applied automatically when paying dues)</span>
+            </label>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-white/5 border border-amber-500/30 text-xs text-white focus:outline-none focus:border-amber-400"
+            >
+              <option value="" className="bg-[#141829]">Auto-Categorize by Type</option>
+              {expenseCategories.map((c) => (
+                <option key={c.id} value={c.id} className="bg-[#141829]">
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* 3. Installment Amount & Payment Frequency */}

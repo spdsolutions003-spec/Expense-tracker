@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { X, HandHeart, BellRing, Phone, Calendar, Loader2, ArrowUpRight, ArrowDownLeft, ShieldCheck } from 'lucide-react';
+import { X, HandHeart, BellRing, Phone, Calendar, Loader2, ArrowUpRight, ArrowDownLeft, ShieldCheck, Tag } from 'lucide-react';
+import { getDefaultLoanCategoryId } from '../../utils/categoryDefaults';
 
-export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDirection = 'lent' }) => {
+export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], categories = [], initialDirection = 'lent' }) => {
   const [direction, setDirection] = useState(initialDirection); // 'lent' | 'safekeeping' | 'borrowed'
   const [accountId, setAccountId] = useState(accounts[0]?.id || '');
+  const [categoryId, setCategoryId] = useState('');
   const [personName, setPersonName] = useState('');
   const [personPhone, setPersonPhone] = useState('');
   const [amount, setAmount] = useState('');
@@ -14,7 +16,9 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
 
   useEffect(() => {
     if (isOpen) {
-      setDirection(initialDirection || 'lent');
+      const startDir = initialDirection || 'lent';
+      setDirection(startDir);
+      setCategoryId(getDefaultLoanCategoryId(categories, startDir, 'create'));
       setPersonName('');
       setPersonPhone('');
       setAmount('');
@@ -25,9 +29,14 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
         setAccountId(accounts[0].id);
       }
     }
-  }, [isOpen, accounts, initialDirection]);
+  }, [isOpen, accounts, categories, initialDirection]);
 
   if (!isOpen) return null;
+
+  const handleDirectionChange = (nextDir) => {
+    setDirection(nextDir);
+    setCategoryId(getDefaultLoanCategoryId(categories, nextDir, 'create'));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,6 +46,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
     try {
       await onAdd({
         account_id: accountId || accounts[0]?.id,
+        category_id: categoryId ? parseInt(categoryId, 10) : null,
         person_name: personName.trim(),
         person_phone: personPhone.trim() || undefined,
         direction,
@@ -56,6 +66,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
   const isLent = direction === 'lent';
   const isSafekeeping = direction === 'safekeeping';
   const isBorrowed = direction === 'borrowed';
+  const relevantCategories = categories.filter((c) => c.type === (isLent ? 'expense' : 'income'));
 
   const selectedAcc = accounts.find((a) => a.id.toString() === accountId?.toString()) || accounts[0];
   const numAmount = parseFloat(amount) || 0;
@@ -108,7 +119,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
         <div className="grid grid-cols-3 gap-1.5 mt-4 p-1 rounded-2xl bg-black/40 border border-white/10">
           <button
             type="button"
-            onClick={() => setDirection('lent')}
+            onClick={() => handleDirectionChange('lent')}
             className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
               isLent
                 ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30'
@@ -124,7 +135,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
 
           <button
             type="button"
-            onClick={() => setDirection('safekeeping')}
+            onClick={() => handleDirectionChange('safekeeping')}
             className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
               isSafekeeping
                 ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-600/30'
@@ -140,7 +151,7 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
 
           <button
             type="button"
-            onClick={() => setDirection('borrowed')}
+            onClick={() => handleDirectionChange('borrowed')}
             className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
               isBorrowed
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30'
@@ -246,6 +257,26 @@ export const NewLoanModal = ({ isOpen, onClose, onAdd, accounts = [], initialDir
                 className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
+          </div>
+
+          {/* Transaction Category */}
+          <div>
+            <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Ledger Category</span>
+            </label>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="" className="bg-[#141829]">Auto-Categorize</option>
+              {relevantCategories.map((c) => (
+                <option key={c.id} value={c.id} className="bg-[#141829]">
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Live Bank Impact Banner */}

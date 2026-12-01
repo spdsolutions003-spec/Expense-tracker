@@ -14,13 +14,17 @@ import {
   Calendar,
   Check,
   Loader2,
+  Tag,
+  X,
 } from 'lucide-react';
 import ConfirmModal from './Modals/ConfirmModal';
+import { getDefaultCommitmentCategoryId } from '../utils/categoryDefaults';
 
 export const CommitmentsManager = ({
   commitments = [],
   summary = {},
   accounts = [],
+  categories = [],
   onOpenNewCommitment,
   onPayInstallment,
   onDeleteCommitment,
@@ -29,6 +33,8 @@ export const CommitmentsManager = ({
   const [filter, setFilter] = useState('all');
   const [payingId, setPayingId] = useState(null);
   const [payTarget, setPayTarget] = useState(null);
+  const [payCategoryId, setPayCategoryId] = useState('');
+  const [payAccountId, setPayAccountId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -50,9 +56,15 @@ export const CommitmentsManager = ({
     return true;
   });
 
+  const expenseCategories = categories.filter((c) => c.type === 'expense');
+
   const handlePay = (c) => {
     if (payingId) return;
     setPayTarget(c);
+    setPayAccountId(c.account_id ? String(c.account_id) : (accounts[0]?.id ? String(accounts[0].id) : ''));
+    setPayCategoryId(
+      c.category_id ? String(c.category_id) : getDefaultCommitmentCategoryId(categories, c.type)
+    );
   };
 
   return (
@@ -220,6 +232,18 @@ export const CommitmentsManager = ({
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <h3 className="font-extrabold text-sm sm:text-base text-white">{c.title}</h3>
+                        {c.category_name && (
+                          <span
+                            className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider border"
+                            style={{
+                              backgroundColor: `${c.category_color || '#f59e0b'}20`,
+                              color: c.category_color || '#fbbf24',
+                              borderColor: `${c.category_color || '#f59e0b'}40`,
+                            }}
+                          >
+                            {c.category_name}
+                          </span>
+                        )}
                         {c.due_months_display && c.due_months_display !== 'Monthly' && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold uppercase tracking-wider">
                             {c.frequency === 'yearly' ? 'Yearly' : 'Schedule'}: {c.due_months_display}
@@ -406,31 +430,123 @@ export const CommitmentsManager = ({
         </div>
       )}
 
-      {/* Pay Installment Confirmation Modal */}
-      <ConfirmModal
-        isOpen={Boolean(payTarget)}
-        onClose={() => {
-          if (!payingId) setPayTarget(null);
-        }}
-        onConfirm={async () => {
-          if (!payTarget || payingId) return;
-          try {
-            setPayingId(payTarget.id);
-            await onPayInstallment(payTarget.id);
-            setPayTarget(null);
-          } finally {
-            setPayingId(null);
-          }
-        }}
-        title="Confirm Installment Payment"
-        message={`Debit ₹${parseFloat(payTarget?.amount || 0).toLocaleString('en-IN')} from "${payTarget?.account_name || 'Bank'}" for installment #${(payTarget?.installments_paid || 0) + 1} of "${payTarget?.title}"?`}
-        itemTitle={payTarget?.title}
-        itemAmount={payTarget ? parseFloat(payTarget.amount) : undefined}
-        itemSubtitle={`${payTarget?.account_name || 'Bank'} • Due: Day ${payTarget?.due_day || 1}`}
-        confirmText="Confirm & Pay"
-        variant="warning"
-        loading={payingId === payTarget?.id}
-      />
+      {/* Pay Installment & Categorize Modal */}
+      {Boolean(payTarget) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-3xl bg-[#141829] border border-amber-500/40 p-5 sm:p-6 shadow-2xl animate-in zoom-in-95 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  <CalendarClock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-white text-base">Pay Due & Categorize</h3>
+                  <p className="text-xs text-slate-400">
+                    Installment #{(payTarget.installments_paid || 0) + 1} of {payTarget.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => { if (!payingId) setPayTarget(null); }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-bold">Amount to Debit</p>
+                <p className="text-xl font-black text-amber-300 font-mono-numbers">
+                  {currency}{parseFloat(payTarget.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </p>
+              </div>
+              <span className="text-[10px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold uppercase">
+                {payTarget.type?.replace('_', ' ')}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-amber-400" />
+                <span>Transaction Category</span>
+              </label>
+              <select
+                value={payCategoryId}
+                onChange={(e) => setPayCategoryId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-amber-500/30 text-xs text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+              >
+                <option value="" className="bg-[#141829]">Auto-Categorize ({payTarget.type?.toUpperCase()})</option>
+                {expenseCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id} className="bg-[#141829]">
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Debit From Bank Account</span>
+              </label>
+              <select
+                value={payAccountId}
+                onChange={(e) => setPayAccountId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id} className="bg-[#141829]">
+                    {a.account_name} ({a.currency}{parseFloat(a.balance || 0).toLocaleString('en-IN')})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                disabled={Boolean(payingId)}
+                onClick={() => setPayTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 font-bold text-xs transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={payingId === payTarget.id}
+                onClick={async () => {
+                  if (!payTarget || payingId) return;
+                  try {
+                    setPayingId(payTarget.id);
+                    await onPayInstallment(payTarget.id, {
+                      category_id: payCategoryId ? parseInt(payCategoryId, 10) : null,
+                      account_id: payAccountId ? parseInt(payAccountId, 10) : null,
+                    });
+                    setPayTarget(null);
+                  } finally {
+                    setPayingId(null);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold text-xs shadow-lg shadow-amber-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {payingId === payTarget.id ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                    <span>Paying...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Confirm & Pay Due</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Commitment Confirmation Modal */}
       <ConfirmModal

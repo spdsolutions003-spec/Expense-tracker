@@ -171,33 +171,29 @@ export const TransactionsTable = ({
           <div className="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold">
             <button
               onClick={() => onSelectFilter('all')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                selectedFilter === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${selectedFilter === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
             >
               All
             </button>
             <button
               onClick={() => onSelectFilter('income')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                selectedFilter === 'income' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${selectedFilter === 'income' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
             >
               Credits (+)
             </button>
             <button
               onClick={() => onSelectFilter('expense')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                selectedFilter === 'expense' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${selectedFilter === 'expense' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
             >
               Debits (-)
             </button>
             <button
               onClick={() => onSelectFilter('transfer')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                selectedFilter === 'transfer' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${selectedFilter === 'transfer' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
             >
               Vault (⇄)
             </button>
@@ -215,11 +211,10 @@ export const TransactionsTable = ({
           <button
             type="button"
             onClick={() => onSelectAccountId('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
-              !isBankSpecific
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${!isBankSpecific
                 ? 'border-indigo-500 bg-indigo-500/25 text-white shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             All Bank Accounts ({accounts.length})
           </button>
@@ -231,11 +226,10 @@ export const TransactionsTable = ({
                 key={acc.id}
                 type="button"
                 onClick={() => onSelectAccountId(isThisBank ? 'all' : acc.id.toString())}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                  isThisBank
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${isThisBank
                     ? 'border-indigo-500 bg-indigo-500/30 text-white shadow-md ring-1 ring-indigo-500'
                     : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <span>{acc.account_name}</span>
                 <span className={`text-[10px] font-mono font-bold ${bal < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
@@ -296,9 +290,8 @@ export const TransactionsTable = ({
 
             <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
               <p className="text-[10px] text-cyan-400 font-bold uppercase">Net Calculation</p>
-              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${
-                (currentSelectedAccount.net_flow ?? calculatedNet) >= 0 ? 'text-cyan-300' : 'text-rose-300'
-              }`}>
+              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${(currentSelectedAccount.net_flow ?? calculatedNet) >= 0 ? 'text-cyan-300' : 'text-rose-300'
+                }`}>
                 {(currentSelectedAccount.net_flow ?? calculatedNet) >= 0 ? '+ ' : '- '}
                 {currency}{Math.abs(currentSelectedAccount.net_flow ?? calculatedNet).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </p>
@@ -306,9 +299,8 @@ export const TransactionsTable = ({
 
             <div className="p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30">
               <p className="text-[10px] text-indigo-300 font-bold uppercase">Available Balance</p>
-              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${
-                parseFloat(currentSelectedAccount.balance || 0) < 0 ? 'text-rose-400' : 'text-white'
-              }`}>
+              <p className={`text-sm sm:text-base font-black font-mono-numbers mt-0.5 ${parseFloat(currentSelectedAccount.balance || 0) < 0 ? 'text-rose-400' : 'text-white'
+                }`}>
                 {currency}{parseFloat(currentSelectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </p>
             </div>
@@ -326,33 +318,30 @@ export const TransactionsTable = ({
           <button
             type="button"
             onClick={() => setSelectedDateFilter('')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-              !selectedDateFilter
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${!selectedDateFilter
                 ? 'border-indigo-500 bg-indigo-500/25 text-white shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             All Dates
           </button>
           <button
             type="button"
             onClick={() => setSelectedDateFilter(getTodayStr())}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-              selectedDateFilter === getTodayStr()
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${selectedDateFilter === getTodayStr()
                 ? 'border-emerald-500 bg-emerald-500/25 text-emerald-300 shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             Today
           </button>
           <button
             type="button"
             onClick={() => setSelectedDateFilter(getYesterdayStr())}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-              selectedDateFilter === getYesterdayStr()
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${selectedDateFilter === getYesterdayStr()
                 ? 'border-cyan-500 bg-cyan-500/25 text-cyan-300 shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-            }`}
+              }`}
           >
             Yesterday
           </button>
@@ -440,16 +429,15 @@ export const TransactionsTable = ({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div
-                      className={`p-2 rounded-xl flex-shrink-0 mt-0.5 ${
-                        isIncome || isTransferIn
+                      className={`p-2 rounded-xl flex-shrink-0 mt-0.5 ${isIncome || isTransferIn
                           ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                           : isExpense || isTransferOut
-                          ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                          : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-                      }`}
+                            ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                            : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                        }`}
                     >
-                      {(isIncome || isTransferIn) && <ArrowUpRight className="w-3.5 h-3.5" />}
-                      {(isExpense || isTransferOut) && <ArrowDownRight className="w-3.5 h-3.5" />}
+                      {(isIncome || isTransferIn) && <ArrowDownRight className="w-3.5 h-3.5" />}
+                      {(isExpense || isTransferOut) && <ArrowUpRight className="w-3.5 h-3.5" />}
                       {isTransfer && !isBankSpecific && <ArrowRightLeft className="w-3.5 h-3.5" />}
                     </div>
 
@@ -546,13 +534,12 @@ export const TransactionsTable = ({
 
                   <div className="text-right flex-shrink-0">
                     <span
-                      className={`text-sm sm:text-base font-extrabold font-mono-numbers block ${
-                        isIncome || isTransferIn
+                      className={`text-sm sm:text-base font-extrabold font-mono-numbers block ${isIncome || isTransferIn
                           ? 'text-emerald-400'
                           : isExpense || isTransferOut
-                          ? 'text-rose-400'
-                          : 'text-cyan-400'
-                      }`}
+                            ? 'text-rose-400'
+                            : 'text-cyan-400'
+                        }`}
                     >
                       {(isIncome || isTransferIn) && '+ '}
                       {(isExpense || isTransferOut) && '- '}
@@ -564,8 +551,8 @@ export const TransactionsTable = ({
                       {isIncome || isTransferIn
                         ? 'Credit'
                         : isExpense || isTransferOut
-                        ? 'Debit'
-                        : 'Transfer'}
+                          ? 'Debit'
+                          : 'Transfer'}
                     </span>
                   </div>
                 </div>
