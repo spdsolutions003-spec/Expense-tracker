@@ -820,6 +820,8 @@ export const Dashboard = () => {
             />
             <AnalyticsView
               analyticsData={analyticsData}
+              dailyTarget={dailyTarget}
+              onOpenTargetModal={() => setIsTargetModalOpen(true)}
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
               selectedDate={selectedDate}

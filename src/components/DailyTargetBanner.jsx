@@ -105,6 +105,7 @@ export const DailyTargetBanner = ({ target, onOpenTargetModal, onOpenReaction })
     startDate = '',
     endDate = null,
     selectedCategories = [],
+    salaryProjection = null,
     isExpired = false,
     isLastDay = false,
     daysRemaining = 0,
@@ -496,7 +497,28 @@ export const DailyTargetBanner = ({ target, onOpenTargetModal, onOpenReaction })
         </div>
       )}
 
-      {/* Expandable Day-by-Day Carry-Forward History */}
+          {/* Expandable Day-by-Day Carry-Forward History */}
+      {salaryProjection && (
+        <div className="p-2.5 sm:p-3 rounded-2xl bg-black/30 border border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2">
+            <span className="text-sm" role="img" aria-label="money">💰</span>
+            <span className="text-slate-300">
+              Till Next Salary (<strong className="text-white">{salaryProjection.nextSalaryDate}</strong> •{' '}
+              <strong className="text-cyan-300">{salaryProjection.daysUntilSalary}d</strong>):
+            </span>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap font-mono-numbers">
+            <span className="text-slate-400">
+              Need: <strong className="text-amber-300">{currency}{(salaryProjection.remainingTargetSpendTillSalary || 0).toLocaleString('en-IN')}</strong>
+            </span>
+            <span className={salaryProjection.projectedCashLeftTillSalary >= 0 ? 'text-emerald-300 font-black' : 'text-rose-300 font-black'}>
+              Est. Savings Left: {salaryProjection.projectedCashLeftTillSalary >= 0 ? '+' : '-'}{currency}
+              {Math.abs(salaryProjection.projectedCashLeftTillSalary || 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+        </div>
+      )}
+
       {showHistory && history.length > 0 && (
         <div className="pt-2 border-t border-white/10 space-y-1.5 animate-in fade-in">
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">

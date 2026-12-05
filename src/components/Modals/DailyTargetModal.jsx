@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Tag,
   Check,
+  Wallet,
 } from 'lucide-react';
 import { getTodayDate } from '../../utils/date';
 
@@ -32,12 +33,23 @@ function getEndOfMonthLocal(dateStr) {
   return `${yy}-${mm}-${dd}`;
 }
 
+function getNextMonthFirstLocal(dateStr) {
+  const [y, m] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m, 1);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories = [] }) => {
   const today = getTodayDate();
   const [dailyAmount, setDailyAmount] = useState('');
   const [carryForwardEnabled, setCarryForwardEnabled] = useState(true);
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState('');
+  const [nextSalaryDate, setNextSalaryDate] = useState(getNextMonthFirstLocal(today));
+  const [expectedSalary, setExpectedSalary] = useState('');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([]);
   const [isActive, setIsActive] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -51,6 +63,8 @@ export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories =
         setCarryForwardEnabled(target.carryForwardEnabled !== false);
         setStartDate(target.startDate || today);
         setEndDate(target.endDate || '');
+        setNextSalaryDate(target.nextSalaryDate || getNextMonthFirstLocal(today));
+        setExpectedSalary(target.expectedSalary > 0 ? String(target.expectedSalary) : '');
         setSelectedCategoryIds(Array.isArray(target.categoryIds) ? target.categoryIds.map(Number) : []);
         setIsActive(target.isActive !== false);
       } else {
@@ -58,6 +72,8 @@ export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories =
         setCarryForwardEnabled(true);
         setStartDate(today);
         setEndDate(getEndOfMonthLocal(today));
+        setNextSalaryDate(target?.salaryProjection?.nextSalaryDate || getNextMonthFirstLocal(today));
+        setExpectedSalary('');
         setSelectedCategoryIds([]);
         setIsActive(true);
       }
@@ -95,6 +111,24 @@ export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories =
     totalDaysPreview = Math.floor((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000) + 1;
   }
 
+  // Live Till-Next-Salary Savings Preview
+  const salCtx = target?.salaryProjection || {};
+  const effSalDate = nextSalaryDate && nextSalaryDate >= today ? nextSalaryDate : getNextMonthFirstLocal(today);
+  const [ty, tm, td] = today.split('-').map(Number);
+  const [sy2, sm2, sd2] = effSalDate.split('-').map(Number);
+  const daysTillSalaryPreview = effSalDate === today
+    ? 0
+    : Math.max(0, Math.floor((Date.UTC(sy2, sm2 - 1, sd2) - Date.UTC(ty, tm - 1, td)) / 86400000));
+  const totalBankBal = Number(salCtx.totalBankBalance || 0);
+  const pendingComm = Number(salCtx.pendingCommitmentsDue || 0);
+  const totalMonthlyComm = Number(salCtx.totalMonthlyCommitments || 0);
+  const spendBudgetTillSalary = daysTillSalaryPreview * numDaily;
+  const estLeftTillSalary = Math.round((totalBankBal - pendingComm - spendBudgetTillSalary) * 100) / 100;
+  const effMonthlySal = parseFloat(expectedSalary) > 0 ? parseFloat(expectedSalary) : Number(salCtx.monthlySalaryEstimate || 0);
+  const estMonthlyGoalSavings = effMonthlySal > 0
+    ? Math.round((effMonthlySal - numDaily * 30 - totalMonthlyComm) * 100) / 100
+    : 0;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isActive && (!numDaily || numDaily <= 0)) return;
@@ -106,6 +140,8 @@ export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories =
         carry_forward_enabled: carryForwardEnabled,
         start_date: startDate || today,
         end_date: endDate || null,
+        next_salary_date: effSalDate,
+        expected_salary: parseFloat(expectedSalary) || 0,
         category_ids: selectedCategoryIds,
         is_active: isActive,
         today,
@@ -375,6 +411,80 @@ export const DailyTargetModal = ({ isOpen, onClose, onSave, target, categories =
                 ? 'Currently checking ALL expense categories. Tap categories above (e.g. Food & Dining, Transport & Fuel, Petrol & Fuel) to check only those.'
                 : `Checking ONLY ${selectedCategoryIds.length} selected categor${selectedCategoryIds.length === 1 ? 'y' : 'ies'} (other debits like RD, EMI, Rent won't reduce this target).`}
             </p>
+          </div>
+
+          {/* Savings Till Next Salary Goal Calculator */}
+          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-950/50 via-emerald-950/30 to-[#141829] border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <label className="text-xs font-bold text-emerald-300 uppercase flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Savings Till Next Salary Calculator</span>
+              </label>
+              <span className="text-[10px] font-mono font-bold text-cyan-300">
+                {daysTillSalaryPreview}d until salary
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  Next Salary Date
+                </label>
+                <input
+                  type="date"
+                  min={today}
+                  value={nextSalaryDate}
+                  onChange={(e) => setNextSalaryDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  Monthly Salary (₹ Optional)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder={salCtx.monthlySalaryEstimate ? `Auto: ₹${salCtx.monthlySalaryEstimate}` : 'e.g. 30000'}
+                  value={expectedSalary}
+                  onChange={(e) => setExpectedSalary(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs font-mono-numbers text-emerald-300 font-bold focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-center">
+              <div className="p-2 rounded-xl bg-black/35 border border-white/5">
+                <p className="text-[9px] text-slate-400 uppercase font-bold">Target Spend ({daysTillSalaryPreview}d)</p>
+                <p className="text-xs font-black text-amber-300 font-mono-numbers mt-0.5">
+                  -{currency}{spendBudgetTillSalary.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className="p-2 rounded-xl bg-black/35 border border-white/5">
+                <p className="text-[9px] text-slate-400 uppercase font-bold">Pending RD/EMIs</p>
+                <p className="text-xs font-black text-rose-300 font-mono-numbers mt-0.5">
+                  -{currency}{pendingComm.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className={`col-span-2 sm:col-span-1 p-2 rounded-xl border ${estLeftTillSalary >= 0 ? 'bg-emerald-500/15 border-emerald-500/35' : 'bg-rose-500/15 border-rose-500/35'}`}>
+                <p className="text-[9px] text-slate-300 uppercase font-bold">Est. Saved Till Salary</p>
+                <p className={`text-xs font-black font-mono-numbers mt-0.5 ${estLeftTillSalary >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {estLeftTillSalary >= 0 ? '+' : '-'}{currency}{Math.abs(estLeftTillSalary).toLocaleString('en-IN')}
+                </p>
+              </div>
+            </div>
+
+            {effMonthlySal > 0 && (
+              <p className="text-[11px] text-emerald-200 font-semibold">
+                Full-Month Pace: At <strong>{currency}{numDaily.toLocaleString('en-IN')}/day</strong>, monthly target savings ={' '}
+                <strong className={estMonthlyGoalSavings >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                  {estMonthlyGoalSavings >= 0 ? '+' : '-'}{currency}{Math.abs(estMonthlyGoalSavings).toLocaleString('en-IN')}/mo
+                </strong>{' '}
+                (Salary {currency}{effMonthlySal.toLocaleString('en-IN')} − Target − Commitments).
+              </p>
+            )}
           </div>
 
           {/* Live Status Summary if already active */}

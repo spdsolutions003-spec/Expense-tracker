@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -16,6 +16,8 @@ import {
   Building2,
   X,
   CheckCircle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import ConfirmModal from './Modals/ConfirmModal';
 import { EditTransactionModal } from './Modals/EditTransactionModal';
@@ -33,11 +35,18 @@ export const TransactionsTable = ({
   onCleanDuplicates,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [datePeriod, setDatePeriod] = useState('week'); // 'week' | 'month' | 'today' | 'yesterday' | 'all' | 'custom'
   const [selectedDateFilter, setSelectedDateFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
   const [transactionToEdit, setTransactionToEdit] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const currency = '₹';
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [datePeriod, selectedDateFilter, selectedFilter, searchTerm, selectedAccountId, pageSize]);
 
   const isBankSpecific = selectedAccountId && selectedAccountId !== 'all';
   const currentSelectedAccount = isBankSpecific
@@ -73,11 +82,38 @@ export const TransactionsTable = ({
     d.setDate(d.getDate() - 1);
     return getCleanDateStr(d);
   };
+  const getWeekBoundsStr = () => {
+    const now = new Date();
+    const day = now.getDay();
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    return { start: getCleanDateStr(mon), end: getCleanDateStr(sun) };
+  };
+  const getMonthBoundsStr = () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { start: getCleanDateStr(start), end: getCleanDateStr(end) };
+  };
 
-  const matchesDateFilter = (txDate, filterDate) => {
-    if (!filterDate) return true;
+  const weekBounds = getWeekBoundsStr();
+  const monthBounds = getMonthBoundsStr();
+
+  const matchesDateFilter = (txDate) => {
+    if (datePeriod === 'all') return true;
     if (!txDate) return false;
-    return getCleanDateStr(txDate) === filterDate;
+    const txStr = getCleanDateStr(txDate);
+    if (!txStr) return false;
+
+    if (datePeriod === 'custom') {
+      return !selectedDateFilter || txStr === selectedDateFilter;
+    }
+    if (datePeriod === 'today') return txStr === getTodayStr();
+    if (datePeriod === 'yesterday') return txStr === getYesterdayStr();
+    if (datePeriod === 'week') return txStr >= weekBounds.start && txStr <= weekBounds.end;
+    if (datePeriod === 'month') return txStr >= monthBounds.start && txStr <= monthBounds.end;
+    return true;
   };
 
   const filtered = transactions.filter((t) => {
@@ -96,10 +132,15 @@ export const TransactionsTable = ({
       t.category_name?.toLowerCase().includes(searchLower) ||
       t.account_name?.toLowerCase().includes(searchLower);
 
-    const matchesDate = matchesDateFilter(t.transaction_date, selectedDateFilter);
+    const matchesDate = matchesDateFilter(t.transaction_date);
 
     return matchesType && matchesSearch && matchesDate;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedTransactions = filtered.slice(startIndex, startIndex + pageSize);
 
   // Calculate credits, debits & net for visible items (with transfer direction awareness for selected bank)
   let calculatedCredits = 0;
@@ -313,22 +354,41 @@ export const TransactionsTable = ({
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1 mr-1">
             <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Filter by Day:</span>
+            <span>Period:</span>
           </span>
           <button
             type="button"
-            onClick={() => setSelectedDateFilter('')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${!selectedDateFilter
+            onClick={() => {
+              setSelectedDateFilter('');
+              setDatePeriod('week');
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${datePeriod === 'week'
+                ? 'border-cyan-500 bg-cyan-500/25 text-cyan-200 shadow-sm'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              }`}
+          >
+            This Week
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDateFilter('');
+              setDatePeriod('month');
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${datePeriod === 'month'
                 ? 'border-indigo-500 bg-indigo-500/25 text-white shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
               }`}
           >
-            All Dates
+            This Month
           </button>
           <button
             type="button"
-            onClick={() => setSelectedDateFilter(getTodayStr())}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${selectedDateFilter === getTodayStr()
+            onClick={() => {
+              setSelectedDateFilter('');
+              setDatePeriod('today');
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${datePeriod === 'today'
                 ? 'border-emerald-500 bg-emerald-500/25 text-emerald-300 shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
               }`}
@@ -337,72 +397,146 @@ export const TransactionsTable = ({
           </button>
           <button
             type="button"
-            onClick={() => setSelectedDateFilter(getYesterdayStr())}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${selectedDateFilter === getYesterdayStr()
-                ? 'border-cyan-500 bg-cyan-500/25 text-cyan-300 shadow-sm'
+            onClick={() => {
+              setSelectedDateFilter('');
+              setDatePeriod('yesterday');
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${datePeriod === 'yesterday'
+                ? 'border-amber-500 bg-amber-500/25 text-amber-300 shadow-sm'
                 : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
               }`}
           >
             Yesterday
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDateFilter('');
+              setDatePeriod('all');
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${datePeriod === 'all'
+                ? 'border-indigo-500 bg-indigo-500/25 text-white shadow-sm'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+              }`}
+          >
+            All Dates
+          </button>
         </div>
 
-        {/* Custom Date Picker */}
-        <div className="flex items-center gap-2">
+        {/* Custom Date Picker & Page Size */}
+        <div className="flex items-center gap-2 flex-wrap">
           <input
             type="date"
             autoComplete="off"
             value={selectedDateFilter}
-            onChange={(e) => setSelectedDateFilter(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSelectedDateFilter(val);
+              setDatePeriod(val ? 'custom' : 'week');
+            }}
             className="px-3 py-1 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
           />
-          {selectedDateFilter && (
+          {datePeriod === 'custom' && selectedDateFilter && (
             <button
               type="button"
-              onClick={() => setSelectedDateFilter('')}
+              onClick={() => {
+                setSelectedDateFilter('');
+                setDatePeriod('week');
+              }}
               className="text-[11px] text-slate-400 hover:text-rose-400 font-bold cursor-pointer"
             >
-              Clear
+              Reset
             </button>
           )}
+          <select
+            value={pageSize}
+            onChange={(e) => setPageSize(Number(e.target.value))}
+            className="px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+            title="Transactions per page"
+          >
+            <option value={10} className="bg-[#12162b]">10 / page</option>
+            <option value={20} className="bg-[#12162b]">20 / page</option>
+            <option value={50} className="bg-[#12162b]">50 / page</option>
+          </select>
         </div>
       </div>
 
-      {/* Date Filter Summary Badge if a date is selected */}
-      {selectedDateFilter && (
-        <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-wrap items-center justify-between gap-2 text-xs animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-white">
-              Transactions for {formatCalendarDate(selectedDateFilter, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}:
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-bold">
-              {filtered.length} Items
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-xs font-mono-numbers">
-            <span className="text-emerald-400 font-bold">+{currency}{calculatedCredits.toLocaleString('en-IN')}</span>
-            <span className="text-rose-400 font-bold">-{currency}{calculatedDebits.toLocaleString('en-IN')}</span>
-            <span className={`font-black ${calculatedNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-              Net: {calculatedNet >= 0 ? '+ ' : '- '}{currency}{Math.abs(calculatedNet).toLocaleString('en-IN')}
-            </span>
-          </div>
+      {/* Period Summary Strip */}
+      <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex flex-wrap items-center justify-between gap-2 text-xs animate-in fade-in">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-bold text-white">
+            {datePeriod === 'week' && `This Week (${formatCalendarDate(weekBounds.start, { month: 'short', day: 'numeric' })} – ${formatCalendarDate(weekBounds.end, { month: 'short', day: 'numeric' })})`}
+            {datePeriod === 'month' && `This Month (${formatCalendarDate(monthBounds.start, { month: 'long', year: 'numeric' })})`}
+            {datePeriod === 'today' && `Today (${formatCalendarDate(getTodayStr(), { weekday: 'short', month: 'short', day: 'numeric' })})`}
+            {datePeriod === 'yesterday' && `Yesterday (${formatCalendarDate(getYesterdayStr(), { weekday: 'short', month: 'short', day: 'numeric' })})`}
+            {datePeriod === 'custom' && `Transactions for ${formatCalendarDate(selectedDateFilter, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}`}
+            {datePeriod === 'all' && 'All Recorded Dates'}
+          </span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-bold">
+            {filtered.length} {filtered.length === 1 ? 'Item' : 'Items'}
+          </span>
+          {searchTerm && datePeriod !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setDatePeriod('all')}
+              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 cursor-pointer"
+            >
+              Search All Dates
+            </button>
+          )}
         </div>
-      )}
+        <div className="flex items-center gap-3 text-xs font-mono-numbers">
+          <span className="text-emerald-400 font-bold">+{currency}{calculatedCredits.toLocaleString('en-IN')}</span>
+          <span className="text-rose-400 font-bold">-{currency}{calculatedDebits.toLocaleString('en-IN')}</span>
+          <span className={`font-black ${calculatedNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            Net: {calculatedNet >= 0 ? '+ ' : '- '}{currency}{Math.abs(calculatedNet).toLocaleString('en-IN')}
+          </span>
+        </div>
+      </div>
 
       {/* Transactions 2-in-a-Row Responsive Grid */}
       {filtered.length === 0 ? (
-        <div className="text-center py-12 px-4">
-          <FileText className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-slate-300">
-            {isBankSpecific && currentSelectedAccount
-              ? `No transactions found for ${currentSelectedAccount.account_name}`
-              : 'No transactions match your search'}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">Try switching filters or add a new transaction using the top buttons.</p>
+        <div className="text-center py-12 px-4 space-y-3">
+          <FileText className="w-10 h-10 text-slate-600 mx-auto" />
+          <div>
+            <p className="text-sm font-semibold text-slate-300">
+              {isBankSpecific && currentSelectedAccount
+                ? `No transactions found for ${currentSelectedAccount.account_name}`
+                : datePeriod === 'week'
+                  ? 'No transactions recorded in This Week yet'
+                  : 'No transactions match your search'}
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {datePeriod === 'week'
+                ? 'Switch to This Month or All Dates to view older records.'
+                : 'Try switching filters or add a new transaction using the top buttons.'}
+            </p>
+          </div>
+          {datePeriod !== 'all' && (
+            <div className="flex items-center justify-center gap-2">
+              {datePeriod !== 'month' && (
+                <button
+                  type="button"
+                  onClick={() => setDatePeriod('month')}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-xs font-bold cursor-pointer"
+                >
+                  Show This Month
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDatePeriod('all')}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Show All Dates
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-          {filtered.map((t) => {
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+            {paginatedTransactions.map((t) => {
             const isIncome = t.type === 'income';
             const isExpense = t.type === 'expense';
             const isTransfer = t.type === 'transfer';
@@ -559,7 +693,69 @@ export const TransactionsTable = ({
               </div>
             );
           })}
-        </div>
+          </div>
+
+          {/* Pagination Controls */}
+          {filtered.length > pageSize && (
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-slate-400 font-mono">
+                Showing <strong className="text-white">{startIndex + 1}</strong>–
+                <strong className="text-white">{Math.min(startIndex + pageSize, filtered.length)}</strong> of{' '}
+                <strong className="text-white">{filtered.length}</strong>
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 font-bold cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                  .reduce((acc, p, idx, arr) => {
+                    if (idx > 0 && p - arr[idx - 1] > 1) acc.push(`gap-${p}`);
+                    acc.push(p);
+                    return acc;
+                  }, [])
+                  .map((item) =>
+                    typeof item === 'string' ? (
+                      <span key={item} className="px-1.5 text-slate-500">
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setCurrentPage(item)}
+                        className={`min-w-[30px] px-2 py-1.5 rounded-xl border font-bold font-mono cursor-pointer transition-all ${
+                          item === safePage
+                            ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm'
+                            : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 font-bold cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Edit Transaction Modal */}
